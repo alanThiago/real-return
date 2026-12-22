@@ -15,6 +15,11 @@ from pipeline.settings import get_settings
 
 
 logger = logging.getLogger(__name__)
+SMA_SHORT_WINDOW = 20
+SMA_LONG_WINDOW = 50
+RSI_PERIOD = 14
+RSI_CANDLE_WINDOW = 101
+BOLLINGER_STANDARD_DEVIATIONS = 2.0
 HOURLY_COLUMNS = [
     "symbol",
     "open_time",
@@ -43,6 +48,65 @@ DAILY_COLUMNS = [
     "is_complete",
     "origin",
 ]
+
+
+def wilder_rsi(values: list[float]) -> float | None:
+    """Calculate Wilder RSI from at most the last 101 candle closes."""
+    window = values[-RSI_CANDLE_WINDOW:]
+    if len(window) <= RSI_PERIOD:
+        return None
+
+    changes = [current - previous for previous, current in zip(window, window[1:])]
+    gains = [max(change, 0.0) for change in changes]
+    losses = [max(-change, 0.0) for change in changes]
+    average_gain = sum(gains[:RSI_PERIOD]) / RSI_PERIOD
+    average_loss = sum(losses[:RSI_PERIOD]) / RSI_PERIOD
+    for gain, loss in zip(gains[RSI_PERIOD:], losses[RSI_PERIOD:]):
+        average_gain = (
+            average_gain * (RSI_PERIOD - 1) + gain
+        ) / RSI_PERIOD
+        average_loss = (
+            average_loss * (RSI_PERIOD - 1) + loss
+        ) / RSI_PERIOD
+
+    if average_loss == 0:
+        return 50.0 if average_gain == 0 else 100.0
+    relative_strength = average_gain / average_loss
+    return 100.0 - 100.0 / (1.0 + relative_strength)
+
+
+def add_technical_indicators(metrics: pd.DataFrame) -> pd.DataFrame:
+    """Add deterministic candle-based indicators to hourly metrics."""
+    result = metrics.copy()
+    if result.empty:
+        return result
+
+    result = result.sort_values(["symbol", "open_time"]).reset_index(drop=True)
+    for _, indexes in result.groupby("symbol", sort=False).groups.items():
+        positions = list(indexes)
+        closes = result.loc[positions, "close_usd"].map(float)
+        short_rolling = closes.rolling(
+            SMA_SHORT_WINDOW, min_periods=SMA_SHORT_WINDOW
+        )
+        result.loc[positions, "sma_20"] = short_rolling.mean().to_numpy()
+        result.loc[positions, "sma_50"] = closes.rolling(
+            SMA_LONG_WINDOW, min_periods=SMA_LONG_WINDOW
+        ).mean().to_numpy()
+        standard_deviation = short_rolling.std(ddof=0)
+        result.loc[positions, "bb_upper"] = (
+            short_rolling.mean()
+            + BOLLINGER_STANDARD_DEVIATIONS * standard_deviation
+        ).to_numpy()
+        result.loc[positions, "bb_lower"] = (
+            short_rolling.mean()
+            - BOLLINGER_STANDARD_DEVIATIONS * standard_deviation
+        ).to_numpy()
+        close_values = closes.tolist()
+        result.loc[positions, "rsi_14"] = [
+            wilder_rsi(close_values[: position + 1])
+            for position in range(len(close_values))
+        ]
+    return result
 
 
 def earliest_changed_date(
@@ -133,9 +197,6 @@ def build_hourly_metrics(
                     candle["reference_date"],
                 )
             continue
-        if candle["reference_date"] < recompute_from:
-            continue
-
         quote = quotes[quote_index]
         close_usd = candle["close"]
         usd_brl_rate = quote["rate"]
@@ -164,7 +225,15 @@ def build_hourly_metrics(
                 ),
             }
         )
-    return pd.DataFrame(rows, columns=HOURLY_COLUMNS), rejected
+    metrics = add_technical_indicators(
+        pd.DataFrame(rows, columns=HOURLY_COLUMNS)
+    )
+    metrics = metrics.loc[metrics["reference_date"] >= recompute_from]
+    for column in ("sma_20", "sma_50", "rsi_14", "bb_upper", "bb_lower"):
+        metrics[column] = metrics[column].map(
+            lambda value: None if pd.isna(value) else float(value)
+        )
+    return metrics.reset_index(drop=True), rejected
 
 
 def read_hourly_inputs(recompute_from: date) -> tuple[pd.DataFrame, pd.DataFrame]:

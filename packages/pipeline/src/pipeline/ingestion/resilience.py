@@ -1,8 +1,13 @@
 import requests
 
+from pipeline.clients.errors import InvalidJsonResponse
+
 
 def is_unavailability(error: BaseException) -> bool:
-    if isinstance(error, (requests.ConnectionError, requests.Timeout)):
+    if isinstance(
+        error,
+        (requests.ConnectionError, requests.Timeout, InvalidJsonResponse),
+    ):
         return True
     if isinstance(error, requests.HTTPError) and error.response is not None:
         status_code = error.response.status_code

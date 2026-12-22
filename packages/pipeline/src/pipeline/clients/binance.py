@@ -1,9 +1,11 @@
 from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
+import logging
 from typing import Any
 
 import requests
 
+from pipeline.clients.errors import InvalidJsonResponse
 from pipeline.settings import get_settings
 
 ENDPOINT = "/api/v3/klines"
@@ -11,6 +13,23 @@ SYMBOL = "BTCUSDT"
 INTERVAL = "1h"
 MAX_CANDLES_PER_PAGE = 1_000
 PAGE_DURATION = timedelta(hours=MAX_CANDLES_PER_PAGE)
+logger = logging.getLogger(__name__)
+
+
+def _json_payload(response: requests.Response) -> Any:
+    try:
+        return response.json()
+    except ValueError as error:
+        logger.warning(
+            "Binance returned invalid JSON: status=%s content_type=%r body=%r",
+            response.status_code,
+            response.headers.get("Content-Type"),
+            response.text[:200],
+        )
+        raise InvalidJsonResponse(
+            "Binance returned a successful response with invalid JSON",
+            response=response,
+        ) from error
 
 
 def paginate_window(start: datetime, end: datetime) -> Iterator[tuple[datetime, datetime]]:
@@ -43,7 +62,7 @@ def fetch(window: dict[str, str]) -> list[dict[str, Any]]:
             {
                 "window_start": page_start.astimezone(timezone.utc).isoformat(),
                 "window_end": page_end.astimezone(timezone.utc).isoformat(),
-                "payload": response.json(),
+                "payload": _json_payload(response),
             }
         )
     return pages

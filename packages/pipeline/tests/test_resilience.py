@@ -1,6 +1,7 @@
 import pytest
 import requests
 
+from pipeline.clients.errors import InvalidJsonResponse
 from pipeline.ingestion.resilience import (
     is_unavailability,
     should_simulate_failure,
@@ -19,6 +20,7 @@ def http_error(status_code: int) -> requests.HTTPError:
     [
         requests.ConnectionError(),
         requests.Timeout(),
+        InvalidJsonResponse(),
         http_error(500),
         http_error(503),
         http_error(429),
@@ -39,6 +41,7 @@ def test_rejects_other_client_errors_as_unavailability(status_code):
     [
         requests.ConnectionError(),
         requests.Timeout(),
+        InvalidJsonResponse(),
         http_error(500),
         http_error(503),
         http_error(429),

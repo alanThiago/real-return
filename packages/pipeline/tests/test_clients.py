@@ -4,8 +4,13 @@ from typing import Any
 import pytest
 import requests
 
-from pipeline.clients import bcb
+from pipeline.clients import bcb, binance
+from pipeline.clients.errors import InvalidJsonResponse
 from pipeline.clients.binance import paginate_window
+from pipeline.ingestion.resilience import (
+    is_unavailability,
+    should_use_sample,
+)
 
 
 class FakeResponse:
@@ -14,12 +19,18 @@ class FakeResponse:
         status_code: int,
         payload: Any = None,
         text: str = "",
+        content_type: str = "application/json",
+        json_error: bool = False,
     ) -> None:
         self.status_code = status_code
         self._payload = payload
         self.text = text
+        self.headers = {"Content-Type": content_type}
+        self.json_error = json_error
 
     def json(self) -> Any:
+        if self.json_error:
+            raise ValueError("invalid JSON")
         return self._payload
 
     def raise_for_status(self) -> None:
@@ -110,3 +121,49 @@ def test_bcb_returns_payload_and_sends_sao_paulo_date_range(monkeypatch):
         "dataInicial": "01/12/2025",
         "dataFinal": "03/12/2025",
     }
+
+
+@pytest.mark.parametrize("client", [bcb, binance])
+def test_non_json_success_is_unavailability_with_retry_and_last_attempt_sample(
+    monkeypatch, caplog, client
+):
+    body = (
+        "<html>temporary maintenance</html>"
+        + "x" * 200
+        + "SHOULD_NOT_APPEAR"
+    )
+    response = FakeResponse(
+        200,
+        text=body,
+        content_type="text/html; charset=utf-8",
+        json_error=True,
+    )
+    monkeypatch.setattr(requests, "get", lambda *args, **kwargs: response)
+
+    with pytest.raises(InvalidJsonResponse) as captured:
+        client.fetch(WINDOW)
+
+    error = captured.value
+    assert is_unavailability(error)
+    assert not should_use_sample(error, try_number=3, retries=3)
+    assert should_use_sample(error, try_number=4, retries=3)
+    assert "status=200" in caplog.text
+    assert "text/html; charset=utf-8" in caplog.text
+    assert body[:200] in caplog.text
+    assert "SHOULD_NOT_APPEAR" not in caplog.text
+
+
+@pytest.mark.parametrize("client", [bcb, binance])
+def test_html_not_found_remains_non_retryable(monkeypatch, client):
+    response = FakeResponse(
+        404,
+        text="<html>Not found</html>",
+        content_type="text/html",
+        json_error=True,
+    )
+    monkeypatch.setattr(requests, "get", lambda *args, **kwargs: response)
+
+    with pytest.raises(requests.HTTPError) as captured:
+        client.fetch(WINDOW)
+
+    assert not is_unavailability(captured.value)

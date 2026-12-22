@@ -1,14 +1,34 @@
 from datetime import datetime, timedelta, timezone
+import logging
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import requests
 
+from pipeline.clients.errors import InvalidJsonResponse
 from pipeline.settings import get_settings
 
 ENDPOINT = "/bcdata.sgs.1/dados"
 SAO_PAULO = ZoneInfo("America/Sao_Paulo")
 NO_VALUES_DETAIL = "Value(s) not found"
+logger = logging.getLogger(__name__)
+
+
+def _json_payload(response: requests.Response) -> Any:
+    try:
+        return response.json()
+    except ValueError as error:
+        logger.warning(
+            "Banco Central returned invalid JSON: status=%s "
+            "content_type=%r body=%r",
+            response.status_code,
+            response.headers.get("Content-Type"),
+            response.text[:200],
+        )
+        raise InvalidJsonResponse(
+            "Banco Central returned a successful response with invalid JSON",
+            response=response,
+        ) from error
 
 
 def fetch(window: dict[str, str]) -> list[dict[str, Any]]:
@@ -31,7 +51,7 @@ def fetch(window: dict[str, str]) -> list[dict[str, Any]]:
         payload = []
     else:
         response.raise_for_status()
-        payload = response.json()
+        payload = _json_payload(response)
     return [
         {
             "window_start": datetime.fromisoformat(window["start"])

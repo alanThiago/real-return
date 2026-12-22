@@ -26,6 +26,11 @@ x-pipeline-environment: &pipeline-environment
   BINANCE_BASE_URL: ${BINANCE_BASE_URL:?Variável BINANCE_BASE_URL ausente. Copie .env.example para .env}
   BCB_SGS_BASE_URL: ${BCB_SGS_BASE_URL:?Variável BCB_SGS_BASE_URL ausente. Copie .env.example para .env}
   HTTP_TIMEOUT_SECONDS: ${HTTP_TIMEOUT_SECONDS:?Variável HTTP_TIMEOUT_SECONDS ausente. Copie .env.example para .env}
+  INGESTION_RETRIES: ${INGESTION_RETRIES:?Variável INGESTION_RETRIES ausente. Copie .env.example para .env}
+  INGESTION_RETRY_DELAY_SECONDS: ${INGESTION_RETRY_DELAY_SECONDS:?Variável INGESTION_RETRY_DELAY_SECONDS ausente. Copie .env.example para .env}
+  INGESTION_MAX_RETRY_DELAY_SECONDS: ${INGESTION_MAX_RETRY_DELAY_SECONDS:?Variável INGESTION_MAX_RETRY_DELAY_SECONDS ausente. Copie .env.example para .env}
+  SIMULATE_FAILURE: ${SIMULATE_FAILURE?Variável SIMULATE_FAILURE ausente. Copie .env.example para .env}
+  SIMULATE_FAILURE_ATTEMPTS: ${SIMULATE_FAILURE_ATTEMPTS:?Variável SIMULATE_FAILURE_ATTEMPTS ausente. Copie .env.example para .env}
   BTC_INGESTION_SCHEDULE: ${BTC_INGESTION_SCHEDULE:?Variável BTC_INGESTION_SCHEDULE ausente. Copie .env.example para .env}
   USD_BRL_INGESTION_SCHEDULE: ${USD_BRL_INGESTION_SCHEDULE:?Variável USD_BRL_INGESTION_SCHEDULE ausente. Copie .env.example para .env}
   HISTORICAL_LOAD_DAYS: ${HISTORICAL_LOAD_DAYS:?Variável HISTORICAL_LOAD_DAYS ausente. Copie .env.example para .env}

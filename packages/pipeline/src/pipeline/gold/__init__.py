@@ -2,7 +2,9 @@ from bisect import bisect_right
 from datetime import date, datetime
 from decimal import Decimal
 import logging
+import math
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 from airflow.providers.postgres.hooks.postgres import PostgresHook
@@ -25,6 +27,19 @@ HOURLY_COLUMNS = [
     "rsi_14",
     "bb_upper",
     "bb_lower",
+    "origin",
+]
+DAILY_COLUMNS = [
+    "symbol",
+    "reference_date",
+    "close_usd",
+    "usd_brl_rate",
+    "usd_brl_quote_date",
+    "close_brl",
+    "log_return_btc",
+    "log_return_fx",
+    "log_return_brl",
+    "is_complete",
     "origin",
 ]
 
@@ -223,4 +238,136 @@ def write_hourly_metrics(metrics: pd.DataFrame) -> int:
     hook = PostgresHook(postgres_conn_id=REALRETURN_DB_CONNECTION_ID)
     with hook.get_conn() as connection, connection.cursor() as cursor:
         cursor.executemany(statement, metrics.to_dict("records"))
+        return cursor.rowcount
+
+
+def build_daily_returns(
+    hourly_metrics: pd.DataFrame,
+    recompute_from: date,
+) -> pd.DataFrame:
+    """Aggregate hourly metrics and decompose daily BRL log returns."""
+    if hourly_metrics.empty:
+        return pd.DataFrame(columns=DAILY_COLUMNS)
+
+    daily_rows: list[dict[str, Any]] = []
+    grouped = hourly_metrics.sort_values("open_time").groupby(
+        ["symbol", "reference_date"], sort=True
+    )
+    for (symbol, reference_date), day in grouped:
+        last = day.iloc[-1]
+        local_hours = day["open_time"].map(
+            lambda value: value.astimezone(ZoneInfo("America/Sao_Paulo")).hour
+        )
+        daily_rows.append(
+            {
+                "symbol": symbol,
+                "reference_date": reference_date,
+                "close_usd": last["close_usd"],
+                "usd_brl_rate": last["usd_brl_rate"],
+                "usd_brl_quote_date": last["usd_brl_quote_date"],
+                "close_brl": last["close_brl"],
+                "log_return_btc": None,
+                "log_return_fx": None,
+                "log_return_brl": None,
+                "is_complete": bool((local_hours == 23).any()),
+                "origin": "sample" if (day["origin"] == "sample").any() else "api",
+            }
+        )
+
+    for previous, current in zip(daily_rows, daily_rows[1:], strict=False):
+        if previous["symbol"] != current["symbol"]:
+            continue
+        btc = math.log(float(current["close_usd"] / previous["close_usd"]))
+        fx = math.log(
+            float(current["usd_brl_rate"] / previous["usd_brl_rate"])
+        )
+        current["log_return_btc"] = btc
+        current["log_return_fx"] = fx
+        current["log_return_brl"] = btc + fx
+
+    rows_to_write = [
+        row for row in daily_rows if row["reference_date"] >= recompute_from
+    ]
+    return pd.DataFrame(rows_to_write, columns=DAILY_COLUMNS)
+
+
+def read_daily_inputs(recompute_from: date) -> pd.DataFrame:
+    hook = PostgresHook(postgres_conn_id=REALRETURN_DB_CONNECTION_ID)
+    with hook.get_conn() as connection, connection.cursor() as cursor:
+        cursor.execute(
+            """
+            WITH previous_day AS (
+                SELECT max(reference_date) AS reference_date
+                FROM gold.hourly_metrics
+                WHERE reference_date < %s
+            )
+            SELECT symbol, open_time, reference_date, close_usd, usd_brl_rate,
+                   usd_brl_quote_date, close_brl, origin
+            FROM gold.hourly_metrics
+            WHERE reference_date >= %s
+               OR reference_date = (SELECT reference_date FROM previous_day)
+            ORDER BY symbol, open_time
+            """,
+            (recompute_from, recompute_from),
+        )
+        return pd.DataFrame(
+            cursor.fetchall(),
+            columns=[
+                "symbol",
+                "open_time",
+                "reference_date",
+                "close_usd",
+                "usd_brl_rate",
+                "usd_brl_quote_date",
+                "close_brl",
+                "origin",
+            ],
+        )
+
+
+def write_daily_returns(returns: pd.DataFrame) -> int:
+    if returns.empty:
+        return 0
+    statement = """
+        INSERT INTO gold.daily_returns (
+            symbol, reference_date, close_usd, usd_brl_rate,
+            usd_brl_quote_date, close_brl, log_return_btc, log_return_fx,
+            log_return_brl, is_complete, origin, updated_at
+        ) VALUES (
+            %(symbol)s, %(reference_date)s, %(close_usd)s, %(usd_brl_rate)s,
+            %(usd_brl_quote_date)s, %(close_brl)s, %(log_return_btc)s,
+            %(log_return_fx)s, %(log_return_brl)s, %(is_complete)s,
+            %(origin)s, now()
+        )
+        ON CONFLICT (symbol, reference_date) DO UPDATE SET
+            close_usd = EXCLUDED.close_usd,
+            usd_brl_rate = EXCLUDED.usd_brl_rate,
+            usd_brl_quote_date = EXCLUDED.usd_brl_quote_date,
+            close_brl = EXCLUDED.close_brl,
+            log_return_btc = EXCLUDED.log_return_btc,
+            log_return_fx = EXCLUDED.log_return_fx,
+            log_return_brl = EXCLUDED.log_return_brl,
+            is_complete = EXCLUDED.is_complete,
+            origin = EXCLUDED.origin,
+            updated_at = now()
+        WHERE (
+            gold.daily_returns.close_usd,
+            gold.daily_returns.usd_brl_rate,
+            gold.daily_returns.usd_brl_quote_date,
+            gold.daily_returns.close_brl,
+            gold.daily_returns.log_return_btc,
+            gold.daily_returns.log_return_fx,
+            gold.daily_returns.log_return_brl,
+            gold.daily_returns.is_complete,
+            gold.daily_returns.origin
+        ) IS DISTINCT FROM (
+            EXCLUDED.close_usd, EXCLUDED.usd_brl_rate,
+            EXCLUDED.usd_brl_quote_date, EXCLUDED.close_brl,
+            EXCLUDED.log_return_btc, EXCLUDED.log_return_fx,
+            EXCLUDED.log_return_brl, EXCLUDED.is_complete, EXCLUDED.origin
+        )
+    """
+    hook = PostgresHook(postgres_conn_id=REALRETURN_DB_CONNECTION_ID)
+    with hook.get_conn() as connection, connection.cursor() as cursor:
+        cursor.executemany(statement, returns.to_dict("records"))
         return cursor.rowcount

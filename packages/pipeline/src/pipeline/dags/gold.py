@@ -6,9 +6,12 @@ from airflow.sdk import dag, get_current_context, task
 from pipeline.assets import SILVER_CANDLES, SILVER_USD_BRL
 from pipeline.audit import on_failure_callback, on_retry_callback, on_success_callback
 from pipeline.gold import (
+    build_daily_returns as calculate_daily_returns,
     build_hourly_metrics as calculate_hourly_metrics,
     plan_recompute as create_recompute_plan,
+    read_daily_inputs,
     read_hourly_inputs,
+    write_daily_returns,
     write_hourly_metrics,
 )
 
@@ -74,7 +77,28 @@ def gold():
         )
         return plan
 
-    build_hourly_metrics(plan_recompute())
+    @task(**CALLBACKS)
+    def build_daily_returns(plan):
+        if not plan["has_changes"]:
+            push_metrics({"rows_read": 0, "rows_written": 0, "rows_rejected": 0})
+            return plan
+        recompute_from = date.fromisoformat(plan["recompute_from"])
+        hourly_metrics = read_daily_inputs(recompute_from)
+        returns = calculate_daily_returns(hourly_metrics, recompute_from)
+        written = write_daily_returns(returns)
+        push_metrics(
+            {
+                "window_start": datetime_at_sao_paulo_midnight(
+                    recompute_from
+                ).isoformat(),
+                "rows_read": len(hourly_metrics),
+                "rows_written": written,
+                "rows_rejected": 0,
+            }
+        )
+        return plan
+
+    build_daily_returns(build_hourly_metrics(plan_recompute()))
 
 
 def datetime_at_sao_paulo_midnight(value):

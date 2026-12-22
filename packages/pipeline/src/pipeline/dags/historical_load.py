@@ -1,6 +1,7 @@
 from airflow.sdk import Param, dag, get_current_context, task
+from core.sources import BCB_USD_BRL, BINANCE_BTCUSDT
 
-from pipeline.ingestion import SOURCE_BCB, SOURCE_BINANCE, ingestion_pipeline
+from pipeline.ingestion import ingestion_pipeline
 from pipeline.ingestion.windows import historical_window
 from pipeline.settings import get_settings
 
@@ -31,8 +32,8 @@ def historical_load():
         )
 
     window = build_window()
-    ingestion_pipeline.override(group_id="binance")(SOURCE_BINANCE, window)
-    ingestion_pipeline.override(group_id="bcb")(SOURCE_BCB, window)
+    ingestion_pipeline.override(group_id="binance")(BINANCE_BTCUSDT, window)
+    ingestion_pipeline.override(group_id="bcb")(BCB_USD_BRL, window)
 
 
 historical_load()

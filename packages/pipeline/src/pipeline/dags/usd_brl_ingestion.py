@@ -1,7 +1,8 @@
 from airflow.sdk import dag, get_current_context, task
 from airflow.timetables.interval import CronDataIntervalTimetable
+from core.sources import BCB_USD_BRL
 
-from pipeline.ingestion import SOURCE_BCB, ingestion_pipeline
+from pipeline.ingestion import ingestion_pipeline
 from pipeline.ingestion.windows import usd_brl_window
 from pipeline.settings import get_settings
 
@@ -25,7 +26,7 @@ def usd_brl_ingestion():
         interval_end = context.get("data_interval_end") or context["dag_run"].run_after
         return usd_brl_window(interval_end)
 
-    ingestion_pipeline.override(group_id="bcb")(SOURCE_BCB, build_window())
+    ingestion_pipeline.override(group_id="bcb")(BCB_USD_BRL, build_window())
 
 
 usd_brl_ingestion()

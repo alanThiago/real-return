@@ -9,6 +9,7 @@ import pandera.pandas as pa
 import requests
 from airflow.sdk import Asset, get_current_context, task, task_group
 from airflow.sdk.exceptions import AirflowFailException
+from core.sources import BCB_USD_BRL, BINANCE_BTCUSDT
 
 from pipeline.assets import SILVER_CANDLES, SILVER_USD_BRL
 from pipeline.audit import on_failure_callback, on_retry_callback, on_success_callback
@@ -28,8 +29,6 @@ from pipeline.ingestion.resilience import (
 from pipeline.samples import load_sample
 from pipeline.settings import get_settings
 
-SOURCE_BINANCE = "binance_btcusdt"
-SOURCE_BCB = "bcb_usd_brl"
 CALLBACKS = {
     "on_success_callback": on_success_callback,
     "on_retry_callback": on_retry_callback,
@@ -50,15 +49,15 @@ class SourceConfig:
 
 
 SOURCES = {
-    SOURCE_BINANCE: SourceConfig(
-        SOURCE_BINANCE,
+    BINANCE_BTCUSDT: SourceConfig(
+        BINANCE_BTCUSDT,
         binance.fetch,
         binance_payload_to_frame,
         BINANCE_SCHEMA,
         SILVER_CANDLES,
     ),
-    SOURCE_BCB: SourceConfig(
-        SOURCE_BCB,
+    BCB_USD_BRL: SourceConfig(
+        BCB_USD_BRL,
         bcb.fetch,
         bcb_payload_to_frame,
         BCB_SCHEMA,

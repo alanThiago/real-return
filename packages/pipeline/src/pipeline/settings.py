@@ -1,11 +1,9 @@
 from functools import lru_cache
 from typing import Annotated
 
+from core.sources import SOURCE_NAMES
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
-
-
-VALID_SOURCE_NAMES = {"binance_btcusdt", "bcb_usd_brl"}
 
 
 class PipelineSettings(BaseSettings):
@@ -38,9 +36,9 @@ class PipelineSettings(BaseSettings):
             sources = set(value)
         else:
             raise ValueError("SIMULATE_FAILURE must be a comma-separated string")
-        unknown = sources - VALID_SOURCE_NAMES
+        unknown = sources - SOURCE_NAMES
         if unknown:
-            valid = ", ".join(sorted(VALID_SOURCE_NAMES))
+            valid = ", ".join(sorted(SOURCE_NAMES))
             invalid = ", ".join(sorted(unknown))
             raise ValueError(
                 f"unknown SIMULATE_FAILURE source(s): {invalid}; valid names: {valid}"

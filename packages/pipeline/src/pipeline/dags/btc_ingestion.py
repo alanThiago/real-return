@@ -1,7 +1,8 @@
 from airflow.sdk import dag, get_current_context, task
 from airflow.timetables.interval import CronDataIntervalTimetable
+from core.sources import BINANCE_BTCUSDT
 
-from pipeline.ingestion import SOURCE_BINANCE, ingestion_pipeline
+from pipeline.ingestion import ingestion_pipeline
 from pipeline.ingestion.windows import btc_window, manual_hour_window
 from pipeline.settings import get_settings
 
@@ -26,7 +27,7 @@ def btc_ingestion():
             return manual_hour_window(context["dag_run"].run_after)
         return btc_window(context["data_interval_start"], context["data_interval_end"])
 
-    ingestion_pipeline.override(group_id="binance")(SOURCE_BINANCE, build_window())
+    ingestion_pipeline.override(group_id="binance")(BINANCE_BTCUSDT, build_window())
 
 
 btc_ingestion()

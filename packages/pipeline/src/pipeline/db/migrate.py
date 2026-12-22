@@ -17,18 +17,24 @@ def migrate() -> None:
 
     dashboard_role = sql.Identifier(get_settings().dashboard_db_user)
     with hook.get_conn() as connection, connection.cursor() as cursor:
-        cursor.execute(sql.SQL("GRANT USAGE ON SCHEMA audit TO {} ").format(dashboard_role))
-        cursor.execute(
-            sql.SQL("GRANT SELECT ON ALL TABLES IN SCHEMA audit TO {} ").format(
-                dashboard_role
+        for schema_name in ("audit", "gold"):
+            schema = sql.Identifier(schema_name)
+            cursor.execute(
+                sql.SQL("GRANT USAGE ON SCHEMA {} TO {} ").format(
+                    schema, dashboard_role
+                )
             )
-        )
-        cursor.execute(
-            sql.SQL(
-                "ALTER DEFAULT PRIVILEGES IN SCHEMA audit "
-                "GRANT SELECT ON TABLES TO {}"
-            ).format(dashboard_role)
-        )
+            cursor.execute(
+                sql.SQL("GRANT SELECT ON ALL TABLES IN SCHEMA {} TO {} ").format(
+                    schema, dashboard_role
+                )
+            )
+            cursor.execute(
+                sql.SQL(
+                    "ALTER DEFAULT PRIVILEGES IN SCHEMA {} "
+                    "GRANT SELECT ON TABLES TO {}"
+                ).format(schema, dashboard_role)
+            )
 
 
 if __name__ == "__main__":

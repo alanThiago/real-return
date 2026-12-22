@@ -78,6 +78,7 @@ services:
       - |
         set -e
         airflow db migrate
+        python -m pipeline.db.migrate
         airflow users create \
           --username "$${AIRFLOW_ADMIN_USERNAME}" \
           --password "$${AIRFLOW_ADMIN_PASSWORD}" \

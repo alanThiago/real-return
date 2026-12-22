@@ -2,9 +2,9 @@
 
 Pipeline de dados que mostra ao investidor brasileiro **quanto o bitcoin vale em reais e de onde vem o resultado dele**: da variação do bitcoin ou da variação do dólar. Os dados se atualizam sozinhos, ficam guardados em histórico, geram indicadores técnicos e alertas, e aparecem num painel.
 
-Projeto final da disciplina **Orquestração de Workflows** (PUC Minas). Orquestrado com **Apache Airflow 3.4.1**, todo em Docker.
+Projeto final da disciplina **Orquestração de Workflows** (PUC Minas). Orquestrado com **Apache Airflow 3.4.1**, todo em Docker. Combina dois temas sugeridos no enunciado: **Pipeline Financeiro** (4.5) e **Arquitetura Medalhão** (4.2).
 
-> **Vídeo de apresentação:** _link a incluir_
+> **Vídeo de apresentação** (YouTube, não listado; abre direto pelo link, sem login): _link a incluir_
 
 ---
 
@@ -15,12 +15,13 @@ Projeto final da disciplina **Orquestração de Workflows** (PUC Minas). Orquest
 3. [O que ver depois de subir](#3-o-que-ver-depois-de-subir)
 4. [Arquitetura](#4-arquitetura)
 5. [Ferramentas e por que foram escolhidas](#5-ferramentas-e-por-que-foram-escolhidas)
-6. [Requisitos da disciplina](#6-requisitos-da-disciplina)
-7. [Demonstrações](#7-demonstrações)
-8. [Configuração](#8-configuração)
-9. [Testes](#9-testes)
-10. [Estrutura do repositório](#10-estrutura-do-repositório)
-11. [Documentação](#11-documentação)
+6. [Principais decisões técnicas](#6-principais-decisões-técnicas)
+7. [Requisitos da disciplina](#7-requisitos-da-disciplina)
+8. [Demonstrações](#8-demonstrações)
+9. [Configuração](#9-configuração)
+10. [Testes](#10-testes)
+11. [Estrutura do repositório](#11-estrutura-do-repositório)
+12. [Documentação](#12-documentação)
 
 ---
 
@@ -200,7 +201,32 @@ Todas as decisões, com as alternativas descartadas, estão no [índice de ADRs]
 
 ---
 
-## 6. Requisitos da disciplina
+## 6. Principais decisões técnicas
+
+Cada decisão tem um ADR com o contexto, as alternativas descartadas e as consequências. As que mais pesam:
+
+**Por que Airflow e não Prefect.** O pipeline é batch, tem estrutura fixa (Bronze → Silver → Gold) e trabalha com janelas de tempo de séries históricas. O Airflow dá a cada execução a sua janela de dados (`data_interval_start` e `data_interval_end`): reexecutar uma janela processa exatamente os mesmos dados, e o reprocessamento de qualquer período é nativo. Os pontos fortes do Prefect (fluxos dinâmicos, `.map()`, Automations por evento) não seriam usados aqui, e a janela de cada execução teria de ser controlada à mão. O encadeamento por evento, que seria o argumento a favor do Prefect, o Airflow 3 resolve com os Assets. ([ADR 0001](docs/adr/0001-orquestrador-airflow.md), [ADR 0010](docs/adr/0010-dags-agendamento-por-dados.md))
+
+**Estratégia de idempotência.** Três regras juntas:
+- toda tabela tem chave natural, e toda gravação é upsert por ela;
+- o upsert só regrava a linha quando algum valor mudou, então uma reexecução grava zero linhas e não mexe no `updated_at`;
+- só entram velas fechadas, porque uma vela em formação mudaria de valor entre duas execuções da mesma janela.
+
+O resultado é verificável: a auditoria registra `rows_written = 0` numa reexecução. ([ADR 0005](docs/adr/0005-idempotencia-chaves-naturais-upsert.md), [ADR 0008](docs/adr/0008-somente-velas-fechadas.md), [ADR 0024](docs/adr/0024-carga-silver-e-portoes.md))
+
+**Gold por alterações, não por horário.** A Gold não recalcula tudo a cada execução nem só o último dia. Ela procura na Silver o dia mais antigo alterado desde a última execução bem-sucedida (marca d'água) e recalcula dali em diante. Assim, uma cotação do dólar que chega atrasada ou é corrigida pelo Banco Central atualiza exatamente os dias afetados. A marca d'água só avança depois que os portões da Gold passam, e relê alguns minutos antes dela para não perder linhas gravadas durante a execução. É, na prática, uma captura de mudanças (CDC) entre a Silver e a Gold. ([ADR 0010](docs/adr/0010-dags-agendamento-por-dados.md), [ADR 0025](docs/adr/0025-recomputacao-da-gold.md), [ADR 0026](docs/adr/0026-margem-da-marca-dagua-e-resposta-invalida.md))
+
+**Resiliência que não esconde defeito.** Retry com backoff só para indisponibilidade da API (conexão, tempo esgotado, 5xx, 429, resposta sem JSON). Se a API continuar fora na última tentativa, entra um retrato real de amostra, marcado como tal até o painel. Um erro nosso, como uma URL errada (404), falha na primeira tentativa, sem retry e sem amostra: o fallback nunca encobre um erro de configuração. ([ADR 0011](docs/adr/0011-resiliencia-apis-externas.md), [ADR 0023](docs/adr/0023-criterio-de-fallback.md))
+
+**Qualidade em duas camadas.** Um contrato em Pandera valida o formato da fonte antes da Silver, e portões em SQL conferem o que foi gravado: na Silver, antes de disparar a Gold; na Gold, antes de avançar a marca d'água. Um portão reprovado para o fluxo, e a regra que falhou aparece na página "Saúde dos dados". ([ADR 0012](docs/adr/0012-observabilidade-de-dados.md), [ADR 0013](docs/adr/0013-contrato-fontes-pandera.md), [ADR 0027](docs/adr/0027-indicadores-alertas-e-portoes-da-gold.md))
+
+**Números exatos e reprodutíveis.** Valores em dinheiro passam de texto direto para `numeric` no Postgres e são `Decimal` no Python, sem arredondamento de `float`. O RSI é calculado sobre uma janela fixa de velas, para que recalcular do zero ou só a partir de um dia dê exatamente o mesmo número. ([ADR 0019](docs/adr/0019-granularidade-gold.md), [ADR 0027](docs/adr/0027-indicadores-alertas-e-portoes-da-gold.md))
+
+**Simples de rodar.** Um único Postgres, sem object storage, sem Celery nem Redis. Toda configuração vem do `.env`, que já traz valores que funcionam, e a imagem leva o código, para subir igual em qualquer máquina. ([ADR 0002](docs/adr/0002-localexecutor-postgres-unico.md), [ADR 0016](docs/adr/0016-bronze-sem-object-storage.md), [ADR 0021](docs/adr/0021-configuracao-variaveis-de-ambiente.md), [ADR 0022](docs/adr/0022-imagem-autossuficiente.md))
+
+---
+
+## 7. Requisitos da disciplina
 
 | Requisito | Como o projeto atende |
 | --- | --- |
@@ -215,7 +241,7 @@ A [Matriz de requisitos](docs/matriz-de-requisitos.md) liga cada exigência do e
 
 ---
 
-## 7. Demonstrações
+## 8. Demonstrações
 
 Os comandos abaixo rodam com o projeto no ar.
 
@@ -278,7 +304,7 @@ A janela da ingestão do dólar cobre os últimos 5 dias úteis. Se a data alter
 
 ---
 
-## 8. Configuração
+## 9. Configuração
 
 Toda a configuração vem do `.env` ([ADR 0021](docs/adr/0021-configuracao-variaveis-de-ambiente.md)). O `.env.example` lista e comenta todas as variáveis. As principais:
 
@@ -295,7 +321,7 @@ Senhas e segredos do `.env.example` são só para desenvolvimento. Em outro ambi
 
 ---
 
-## 9. Testes
+## 10. Testes
 
 Os testes cobrem a lógica pura: calendário de dias úteis e feriados, janelas e paginação, contratos, regras de resiliência, cálculos da Gold (junção com o dólar, decomposição, indicadores, determinismo e alertas), regras de atualidade do painel e a renderização das páginas. Eles não acessam a rede nem o banco e não dependem do `.env`.
 
@@ -310,7 +336,7 @@ O comportamento integrado (DAGs, banco e portões) foi verificado com o projeto 
 
 ---
 
-## 10. Estrutura do repositório
+## 11. Estrutura do repositório
 
 ```
 real-return/
@@ -337,7 +363,7 @@ real-return/
 
 ---
 
-## 11. Documentação
+## 12. Documentação
 
 | Documento | Conteúdo |
 | --- | --- |

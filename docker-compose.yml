@@ -1,0 +1,190 @@
+x-airflow-build: &airflow-build
+  build:
+    context: .
+    dockerfile: docker/airflow/Dockerfile
+  image: real-return-airflow
+
+x-airflow-environment: &airflow-environment
+  AIRFLOW__CORE__EXECUTOR: LocalExecutor
+  AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
+  AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg://${AIRFLOW_DB_USER:?Variável AIRFLOW_DB_USER ausente. Copie .env.example para .env}:${AIRFLOW_DB_PASSWORD:?Variável AIRFLOW_DB_PASSWORD ausente. Copie .env.example para .env}@${POSTGRES_HOST:?Variável POSTGRES_HOST ausente. Copie .env.example para .env}:${POSTGRES_PORT:?Variável POSTGRES_PORT ausente. Copie .env.example para .env}/${AIRFLOW_DB_NAME:?Variável AIRFLOW_DB_NAME ausente. Copie .env.example para .env}
+  AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:?Variável AIRFLOW_FERNET_KEY ausente. Copie .env.example para .env}
+  AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+  AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+  AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
+  AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET:?Variável AIRFLOW_JWT_SECRET ausente. Copie .env.example para .env}
+  AIRFLOW__API_AUTH__JWT_ISSUER: ${AIRFLOW_JWT_ISSUER:?Variável AIRFLOW_JWT_ISSUER ausente. Copie .env.example para .env}
+  AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+
+x-pipeline-environment: &pipeline-environment
+  POSTGRES_HOST: ${POSTGRES_HOST:?Variável POSTGRES_HOST ausente. Copie .env.example para .env}
+  POSTGRES_PORT: ${POSTGRES_PORT:?Variável POSTGRES_PORT ausente. Copie .env.example para .env}
+  REALRETURN_DB_NAME: ${REALRETURN_DB_NAME:?Variável REALRETURN_DB_NAME ausente. Copie .env.example para .env}
+  PIPELINE_DB_USER: ${PIPELINE_DB_USER:?Variável PIPELINE_DB_USER ausente. Copie .env.example para .env}
+  PIPELINE_DB_PASSWORD: ${PIPELINE_DB_PASSWORD:?Variável PIPELINE_DB_PASSWORD ausente. Copie .env.example para .env}
+  BTC_INGESTION_SCHEDULE: ${BTC_INGESTION_SCHEDULE:?Variável BTC_INGESTION_SCHEDULE ausente. Copie .env.example para .env}
+  USD_BRL_INGESTION_SCHEDULE: ${USD_BRL_INGESTION_SCHEDULE:?Variável USD_BRL_INGESTION_SCHEDULE ausente. Copie .env.example para .env}
+  HISTORICAL_LOAD_DAYS: ${HISTORICAL_LOAD_DAYS:?Variável HISTORICAL_LOAD_DAYS ausente. Copie .env.example para .env}
+  AIRFLOW_CONN_REALRETURN_DB: >-
+    {"conn_type":"postgres","host":"${POSTGRES_HOST:?Variável POSTGRES_HOST ausente. Copie .env.example para .env}","port":${POSTGRES_PORT:?Variável POSTGRES_PORT ausente. Copie .env.example para .env},"login":"${PIPELINE_DB_USER:?Variável PIPELINE_DB_USER ausente. Copie .env.example para .env}","password":"${PIPELINE_DB_PASSWORD:?Variável PIPELINE_DB_PASSWORD ausente. Copie .env.example para .env}","schema":"${REALRETURN_DB_NAME:?Variável REALRETURN_DB_NAME ausente. Copie .env.example para .env}"}
+
+services:
+  postgres:
+    image: postgres:16
+    command:
+      - postgres
+      - -p
+      - ${POSTGRES_PORT:?Variável POSTGRES_PORT ausente. Copie .env.example para .env}
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Variável POSTGRES_USER ausente. Copie .env.example para .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Variável POSTGRES_PASSWORD ausente. Copie .env.example para .env}
+      POSTGRES_HOST: ${POSTGRES_HOST:?Variável POSTGRES_HOST ausente. Copie .env.example para .env}
+      POSTGRES_PORT: ${POSTGRES_PORT:?Variável POSTGRES_PORT ausente. Copie .env.example para .env}
+      AIRFLOW_DB_NAME: ${AIRFLOW_DB_NAME:?Variável AIRFLOW_DB_NAME ausente. Copie .env.example para .env}
+      AIRFLOW_DB_USER: ${AIRFLOW_DB_USER:?Variável AIRFLOW_DB_USER ausente. Copie .env.example para .env}
+      AIRFLOW_DB_PASSWORD: ${AIRFLOW_DB_PASSWORD:?Variável AIRFLOW_DB_PASSWORD ausente. Copie .env.example para .env}
+      REALRETURN_DB_NAME: ${REALRETURN_DB_NAME:?Variável REALRETURN_DB_NAME ausente. Copie .env.example para .env}
+      PIPELINE_DB_USER: ${PIPELINE_DB_USER:?Variável PIPELINE_DB_USER ausente. Copie .env.example para .env}
+      PIPELINE_DB_PASSWORD: ${PIPELINE_DB_PASSWORD:?Variável PIPELINE_DB_PASSWORD ausente. Copie .env.example para .env}
+      DASHBOARD_DB_USER: ${DASHBOARD_DB_USER:?Variável DASHBOARD_DB_USER ausente. Copie .env.example para .env}
+      DASHBOARD_DB_PASSWORD: ${DASHBOARD_DB_PASSWORD:?Variável DASHBOARD_DB_PASSWORD ausente. Copie .env.example para .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -p $${POSTGRES_PORT}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  airflow-init:
+    <<: *airflow-build
+    user: ${AIRFLOW_UID:?Variável AIRFLOW_UID ausente. Copie .env.example para .env}:0
+    environment:
+      <<: *airflow-environment
+      AIRFLOW_ADMIN_USERNAME: ${AIRFLOW_ADMIN_USERNAME:?Variável AIRFLOW_ADMIN_USERNAME ausente. Copie .env.example para .env}
+      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:?Variável AIRFLOW_ADMIN_PASSWORD ausente. Copie .env.example para .env}
+      EXTERNAL_APIS_POOL_SLOTS: ${EXTERNAL_APIS_POOL_SLOTS:?Variável EXTERNAL_APIS_POOL_SLOTS ausente. Copie .env.example para .env}
+    volumes:
+      - ./logs:/opt/airflow/logs
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        set -e
+        airflow db migrate
+        airflow users create \
+          --username "$${AIRFLOW_ADMIN_USERNAME}" \
+          --password "$${AIRFLOW_ADMIN_PASSWORD}" \
+          --firstname "$${AIRFLOW_ADMIN_USERNAME}" \
+          --lastname "$${AIRFLOW_ADMIN_USERNAME}" \
+          --role Admin \
+          --email "$${AIRFLOW_ADMIN_USERNAME}@localhost" \
+        || airflow users reset-password \
+          --username "$${AIRFLOW_ADMIN_USERNAME}" \
+          --password "$${AIRFLOW_ADMIN_PASSWORD}"
+        airflow pools set external_apis "$${EXTERNAL_APIS_POOL_SLOTS}" "Chamadas às APIs externas (ADR 0011)"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  airflow-apiserver:
+    <<: *airflow-build
+    user: ${AIRFLOW_UID:?Variável AIRFLOW_UID ausente. Copie .env.example para .env}:0
+    command: api-server
+    environment:
+      <<: *airflow-environment
+    ports:
+      - ${AIRFLOW_API_PORT:?Variável AIRFLOW_API_PORT ausente. Copie .env.example para .env}:8080
+    volumes:
+      - ./logs:/opt/airflow/logs
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/api/v2/monitor/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-scheduler:
+    <<: *airflow-build
+    user: ${AIRFLOW_UID:?Variável AIRFLOW_UID ausente. Copie .env.example para .env}:0
+    command: scheduler
+    environment:
+      <<: [*airflow-environment, *pipeline-environment]
+    volumes:
+      - ./logs:/opt/airflow/logs
+      - ./packages/pipeline/src/pipeline/dags:/opt/airflow/dags:ro
+    healthcheck:
+      test: ["CMD-SHELL", "airflow jobs check --job-type SchedulerJob --hostname \"$${HOSTNAME}\""]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-dag-processor:
+    <<: *airflow-build
+    user: ${AIRFLOW_UID:?Variável AIRFLOW_UID ausente. Copie .env.example para .env}:0
+    command: dag-processor
+    environment:
+      <<: [*airflow-environment, *pipeline-environment]
+    volumes:
+      - ./logs:/opt/airflow/logs
+      - ./packages/pipeline/src/pipeline/dags:/opt/airflow/dags:ro
+    healthcheck:
+      test: ["CMD-SHELL", "airflow jobs check --job-type DagProcessorJob --hostname \"$${HOSTNAME}\""]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: docker/dashboard/Dockerfile
+    image: real-return-dashboard
+    environment:
+      POSTGRES_HOST: ${POSTGRES_HOST:?Variável POSTGRES_HOST ausente. Copie .env.example para .env}
+      POSTGRES_PORT: ${POSTGRES_PORT:?Variável POSTGRES_PORT ausente. Copie .env.example para .env}
+      REALRETURN_DB_NAME: ${REALRETURN_DB_NAME:?Variável REALRETURN_DB_NAME ausente. Copie .env.example para .env}
+      DASHBOARD_DB_USER: ${DASHBOARD_DB_USER:?Variável DASHBOARD_DB_USER ausente. Copie .env.example para .env}
+      DASHBOARD_DB_PASSWORD: ${DASHBOARD_DB_PASSWORD:?Variável DASHBOARD_DB_PASSWORD ausente. Copie .env.example para .env}
+    ports:
+      - ${DASHBOARD_PORT:?Variável DASHBOARD_PORT ausente. Copie .env.example para .env}:8501
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health')
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
+

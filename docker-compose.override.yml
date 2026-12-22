@@ -1,0 +1,10 @@
+# Só para desenvolvimento: monta as DAGs do repositório para o Airflow ler as alterações na hora. Num servidor, suba sem este arquivo: docker compose -f docker-compose.yml up -d.
+
+services:
+  airflow-scheduler:
+    volumes:
+      - ./packages/pipeline/src/pipeline/dags:/opt/airflow/dags:ro
+
+  airflow-dag-processor:
+    volumes:
+      - ./packages/pipeline/src/pipeline/dags:/opt/airflow/dags:ro

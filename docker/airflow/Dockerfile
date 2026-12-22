@@ -23,6 +23,8 @@ COPY packages/pipeline packages/pipeline
 RUN uv pip install --python /home/airflow/.local/bin/python \
         --no-deps packages/core packages/pipeline
 
+COPY --chown=airflow:0 packages/pipeline/src/pipeline/dags /opt/airflow/dags
+
 USER airflow
 
 WORKDIR /opt/airflow

@@ -121,7 +121,6 @@ services:
       <<: [*airflow-environment, *pipeline-environment]
     volumes:
       - ./logs:/opt/airflow/logs
-      - ./packages/pipeline/src/pipeline/dags:/opt/airflow/dags:ro
     healthcheck:
       test: ["CMD-SHELL", "airflow jobs check --job-type SchedulerJob --hostname \"$${HOSTNAME}\""]
       interval: 30s
@@ -143,7 +142,6 @@ services:
       <<: [*airflow-environment, *pipeline-environment]
     volumes:
       - ./logs:/opt/airflow/logs
-      - ./packages/pipeline/src/pipeline/dags:/opt/airflow/dags:ro
     healthcheck:
       test: ["CMD-SHELL", "airflow jobs check --job-type DagProcessorJob --hostname \"$${HOSTNAME}\""]
       interval: 30s

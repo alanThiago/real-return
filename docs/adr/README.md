@@ -15,7 +15,7 @@ Um ADR aceito não é editado; se a decisão mudar, um novo ADR o substitui.
 | [0008](0008-somente-velas-fechadas.md) | Somente velas fechadas | Aceito |
 | [0009](0009-retornos-logaritmicos.md) | Retornos logarítmicos na decomposição | Proposto |
 | [0010](0010-dags-agendamento-por-dados.md) | DAGs e agendamento orientado a dados | Aceito |
-| [0011](0011-resiliencia-apis-externas.md) | Resiliência às APIs externas | Aceito (detalhado pelo 0023) |
+| [0011](0011-resiliencia-apis-externas.md) | Resiliência às APIs externas | Aceito (detalhado pelos 0023 e 0026) |
 | [0012](0012-observabilidade-de-dados.md) | Observabilidade de dados | Aceito |
 | [0013](0013-contrato-fontes-pandera.md) | Contrato com as fontes com Pandera | Aceito |
 | [0014](0014-painel-streamlit.md) | Painel em Streamlit | Aceito |
@@ -30,5 +30,6 @@ Um ADR aceito não é editado; se a decisão mudar, um novo ADR o substitui.
 | [0023](0023-criterio-de-fallback.md) | Quando a ingestão usa a amostra | Aceito |
 | [0024](0024-carga-silver-e-portoes.md) | Carga da Silver em SQL e portões no intervalo carregado | Aceito |
 | [0025](0025-recomputacao-da-gold.md) | Regras da recomputação da Gold | Aceito |
+| [0026](0026-margem-da-marca-dagua-e-resposta-invalida.md) | Margem da marca d'água e resposta inválida das APIs | Aceito |
 
 Convenção: código e nomes de arquivos de código são em inglês. A documentação em `docs/`, inclusive o nome dos arquivos, é em português ([ADR 0020](0020-nomes-arquivos-documentacao.md)).

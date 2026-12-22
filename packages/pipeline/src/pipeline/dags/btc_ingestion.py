@@ -1,9 +1,8 @@
-import logging
-
-from airflow.sdk import dag, task
+from airflow.sdk import dag, get_current_context, task
 from airflow.timetables.interval import CronDataIntervalTimetable
 
-from pipeline.assets import SILVER_CANDLES
+from pipeline.ingestion import SOURCE_BINANCE, ingestion_pipeline
+from pipeline.ingestion.windows import btc_window, manual_hour_window
 from pipeline.settings import get_settings
 
 
@@ -20,11 +19,14 @@ settings = get_settings()
     tags=["real-return"],
 )
 def btc_ingestion():
-    @task(outlets=[SILVER_CANDLES])
-    def ingest():
-        logging.info("BTC ingestion will be implemented in a future phase.")
+    @task
+    def build_window():
+        context = get_current_context()
+        if context.get("data_interval_start") is None:
+            return manual_hour_window(context["dag_run"].run_after)
+        return btc_window(context["data_interval_start"], context["data_interval_end"])
 
-    ingest()
+    ingestion_pipeline.override(group_id="binance")(SOURCE_BINANCE, build_window())
 
 
 btc_ingestion()

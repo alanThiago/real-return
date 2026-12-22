@@ -1,0 +1,130 @@
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+import pandas as pd
+import pandera.pandas as pa
+from airflow.sdk import Asset, get_current_context, task, task_group
+
+from pipeline.assets import SILVER_CANDLES, SILVER_USD_BRL
+from pipeline.audit import on_failure_callback, on_retry_callback, on_success_callback
+from pipeline.bronze import read_bronze, write_bronze as persist_bronze
+from pipeline.clients import bcb, binance
+from pipeline.contracts import (
+    BCB_SCHEMA,
+    BINANCE_SCHEMA,
+    bcb_payload_to_frame,
+    binance_payload_to_frame,
+)
+
+SOURCE_BINANCE = "binance_btcusdt"
+SOURCE_BCB = "bcb_usd_brl"
+CALLBACKS = {
+    "on_success_callback": on_success_callback,
+    "on_retry_callback": on_retry_callback,
+    "on_failure_callback": on_failure_callback,
+}
+
+
+@dataclass(frozen=True)
+class SourceConfig:
+    name: str
+    client: Callable[[dict[str, str]], list[dict[str, Any]]]
+    payload_to_frame: Callable[[Any], pd.DataFrame]
+    schema: pa.DataFrameSchema
+    silver_asset: Asset
+
+
+SOURCES = {
+    SOURCE_BINANCE: SourceConfig(
+        SOURCE_BINANCE,
+        binance.fetch,
+        binance_payload_to_frame,
+        BINANCE_SCHEMA,
+        SILVER_CANDLES,
+    ),
+    SOURCE_BCB: SourceConfig(
+        SOURCE_BCB,
+        bcb.fetch,
+        bcb_payload_to_frame,
+        BCB_SCHEMA,
+        SILVER_USD_BRL,
+    ),
+}
+
+
+def _push_metrics(metrics: dict[str, Any]) -> None:
+    get_current_context()["task_instance"].xcom_push(
+        key="audit_metrics", value=metrics
+    )
+
+
+@task_group
+def ingestion_pipeline(source: str, window: dict[str, str]):
+    config = SOURCES[source]
+
+    @task(**CALLBACKS)
+    def extract(source_name: str, requested_window: dict[str, str]):
+        metrics = {
+            "source": source_name,
+            "window_start": requested_window["start"],
+            "window_end": requested_window["end"],
+            "origin": "api",
+        }
+        _push_metrics(metrics)
+        pages = SOURCES[source_name].client(requested_window)
+        metrics["rows_read"] = sum(len(page["payload"]) for page in pages)
+        _push_metrics(metrics)
+        return pages
+
+    @task(**CALLBACKS)
+    def write_bronze(source_name: str, pages: list[dict[str, Any]]):
+        run_id = get_current_context()["run_id"]
+        window_starts = []
+        for page in pages:
+            page_window = {
+                "start": page["window_start"],
+                "end": page["window_end"],
+            }
+            persist_bronze(source_name, page_window, page["payload"], "api", run_id)
+            window_starts.append(page["window_start"])
+        _push_metrics(
+            {
+                "source": source_name,
+                "window_start": pages[0]["window_start"] if pages else None,
+                "window_end": pages[-1]["window_end"] if pages else None,
+                "origin": "api",
+                "rows_written": len(pages),
+            }
+        )
+        return window_starts
+
+    @task(outlets=[config.silver_asset], **CALLBACKS)
+    def validate_contract(source_name: str, window_starts: list[str]):
+        source_config = SOURCES[source_name]
+        payloads = read_bronze(source_name, window_starts)
+        frames = [source_config.payload_to_frame(payload) for payload in payloads]
+        frame = (
+            pd.concat(frames, ignore_index=True)
+            if frames
+            else source_config.payload_to_frame([])
+        )
+        metrics = {
+            "source": source_name,
+            "window_start": window_starts[0] if window_starts else None,
+            "window_end": None,
+            "origin": "api",
+            "rows_read": len(frame),
+            "rows_rejected": 0,
+        }
+        _push_metrics(metrics)
+        try:
+            source_config.schema.validate(frame, lazy=True)
+        except pa.errors.SchemaErrors:
+            metrics["rows_rejected"] = len(frame)
+            _push_metrics(metrics)
+            raise
+
+    pages = extract(source, window)
+    window_starts = write_bronze(source, pages)
+    validate_contract(source, window_starts)

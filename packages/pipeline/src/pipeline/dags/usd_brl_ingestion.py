@@ -1,9 +1,8 @@
-import logging
-
-from airflow.sdk import dag, task
+from airflow.sdk import dag, get_current_context, task
 from airflow.timetables.interval import CronDataIntervalTimetable
 
-from pipeline.assets import SILVER_USD_BRL
+from pipeline.ingestion import SOURCE_BCB, ingestion_pipeline
+from pipeline.ingestion.windows import usd_brl_window
 from pipeline.settings import get_settings
 
 
@@ -20,11 +19,13 @@ settings = get_settings()
     tags=["real-return"],
 )
 def usd_brl_ingestion():
-    @task(outlets=[SILVER_USD_BRL])
-    def ingest():
-        logging.info("USD/BRL ingestion will be implemented in a future phase.")
+    @task
+    def build_window():
+        context = get_current_context()
+        interval_end = context.get("data_interval_end") or context["dag_run"].run_after
+        return usd_brl_window(interval_end)
 
-    ingest()
+    ingestion_pipeline.override(group_id="bcb")(SOURCE_BCB, build_window())
 
 
 usd_brl_ingestion()

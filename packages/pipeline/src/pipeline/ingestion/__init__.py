@@ -80,14 +80,14 @@ def ingestion_pipeline(source: str, window: dict[str, str]):
     @task(**CALLBACKS)
     def write_bronze(source_name: str, pages: list[dict[str, Any]]):
         run_id = get_current_context()["run_id"]
-        window_starts = []
+        written_windows = []
         for page in pages:
             page_window = {
                 "start": page["window_start"],
                 "end": page["window_end"],
             }
             persist_bronze(source_name, page_window, page["payload"], "api", run_id)
-            window_starts.append(page["window_start"])
+            written_windows.append(page_window)
         _push_metrics(
             {
                 "source": source_name,
@@ -97,11 +97,14 @@ def ingestion_pipeline(source: str, window: dict[str, str]):
                 "rows_written": len(pages),
             }
         )
-        return window_starts
+        return written_windows
 
     @task(outlets=[config.silver_asset], **CALLBACKS)
-    def validate_contract(source_name: str, window_starts: list[str]):
+    def validate_contract(
+        source_name: str, written_windows: list[dict[str, str]]
+    ):
         source_config = SOURCES[source_name]
+        window_starts = [window["start"] for window in written_windows]
         payloads = read_bronze(source_name, window_starts)
         frames = [source_config.payload_to_frame(payload) for payload in payloads]
         frame = (
@@ -112,7 +115,7 @@ def ingestion_pipeline(source: str, window: dict[str, str]):
         metrics = {
             "source": source_name,
             "window_start": window_starts[0] if window_starts else None,
-            "window_end": None,
+            "window_end": written_windows[-1]["end"] if written_windows else None,
             "origin": "api",
             "rows_read": len(frame),
             "rows_rejected": 0,
@@ -126,5 +129,5 @@ def ingestion_pipeline(source: str, window: dict[str, str]):
             raise
 
     pages = extract(source, window)
-    window_starts = write_bronze(source, pages)
-    validate_contract(source, window_starts)
+    written_windows = write_bronze(source, pages)
+    validate_contract(source, written_windows)

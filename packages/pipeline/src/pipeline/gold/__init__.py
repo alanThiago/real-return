@@ -61,6 +61,17 @@ ALERT_COLUMNS = [
 ]
 
 
+def records_without_nan(frame: pd.DataFrame) -> list[dict[str, Any]]:
+    """Convert pandas missing scalars to SQL NULL-compatible values."""
+    return [
+        {
+            key: None if pd.isna(value) else value
+            for key, value in record.items()
+        }
+        for record in frame.to_dict("records")
+    ]
+
+
 def wilder_rsi(values: list[float]) -> float | None:
     """Calculate Wilder RSI from at most the last 101 candle closes."""
     window = values[-RSI_CANDLE_WINDOW:]
@@ -126,6 +137,8 @@ def _format_number(value: float, decimal_places: int) -> str:
 
 
 def _hourly_alerts(hourly_metrics: pd.DataFrame) -> list[dict[str, Any]]:
+    if hourly_metrics.empty:
+        return []
     definitions = (
         (
             "rsi_overbought",
@@ -194,6 +207,8 @@ def _hourly_alerts(hourly_metrics: pd.DataFrame) -> list[dict[str, Any]]:
 
 
 def _daily_fx_alerts(daily_returns: pd.DataFrame) -> list[dict[str, Any]]:
+    if daily_returns.empty:
+        return []
     alerts: list[dict[str, Any]] = []
     for _, symbol_rows in daily_returns.sort_values(
         ["symbol", "reference_date"]
@@ -479,7 +494,7 @@ def write_hourly_metrics(metrics: pd.DataFrame) -> int:
     """
     hook = PostgresHook(postgres_conn_id=REALRETURN_DB_CONNECTION_ID)
     with hook.get_conn() as connection, connection.cursor() as cursor:
-        cursor.executemany(statement, metrics.to_dict("records"))
+        cursor.executemany(statement, records_without_nan(metrics))
         return cursor.rowcount
 
 
@@ -611,7 +626,7 @@ def write_daily_returns(returns: pd.DataFrame) -> int:
     """
     hook = PostgresHook(postgres_conn_id=REALRETURN_DB_CONNECTION_ID)
     with hook.get_conn() as connection, connection.cursor() as cursor:
-        cursor.executemany(statement, returns.to_dict("records"))
+        cursor.executemany(statement, records_without_nan(returns))
         return cursor.rowcount
 
 
@@ -725,7 +740,7 @@ def reconcile_alerts(alerts: pd.DataFrame, recompute_from: date) -> int:
                     EXCLUDED.message
                 )
                 """,
-                alerts.to_dict("records"),
+                records_without_nan(alerts),
             )
             written += cursor.rowcount
         if stale:

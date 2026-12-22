@@ -34,6 +34,7 @@ x-pipeline-environment: &pipeline-environment
   BTC_INGESTION_SCHEDULE: ${BTC_INGESTION_SCHEDULE:?Variável BTC_INGESTION_SCHEDULE ausente. Copie .env.example para .env}
   USD_BRL_INGESTION_SCHEDULE: ${USD_BRL_INGESTION_SCHEDULE:?Variável USD_BRL_INGESTION_SCHEDULE ausente. Copie .env.example para .env}
   HISTORICAL_LOAD_DAYS: ${HISTORICAL_LOAD_DAYS:?Variável HISTORICAL_LOAD_DAYS ausente. Copie .env.example para .env}
+  GOLD_WATERMARK_LOOKBACK_MINUTES: ${GOLD_WATERMARK_LOOKBACK_MINUTES:?Variável GOLD_WATERMARK_LOOKBACK_MINUTES ausente. Copie .env.example para .env}
   AIRFLOW_CONN_REALRETURN_DB: >-
     {"conn_type":"postgres","host":"${POSTGRES_HOST:?Variável POSTGRES_HOST ausente. Copie .env.example para .env}","port":${POSTGRES_PORT:?Variável POSTGRES_PORT ausente. Copie .env.example para .env},"login":"${PIPELINE_DB_USER:?Variável PIPELINE_DB_USER ausente. Copie .env.example para .env}","password":"${PIPELINE_DB_PASSWORD:?Variável PIPELINE_DB_PASSWORD ausente. Copie .env.example para .env}","schema":"${REALRETURN_DB_NAME:?Variável REALRETURN_DB_NAME ausente. Copie .env.example para .env}"}
 

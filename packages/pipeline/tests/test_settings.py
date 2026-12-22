@@ -23,6 +23,7 @@ def settings_with(simulate_failure: str) -> PipelineSettings:
         btc_ingestion_schedule="0 * * * *",
         usd_brl_ingestion_schedule="0 22 * * 1-5",
         historical_load_days=90,
+        gold_watermark_lookback_minutes=10,
     )
 
 
@@ -44,3 +45,11 @@ def test_simulate_failure_parses_source_names(raw_value, expected):
 def test_simulate_failure_rejects_unknown_source():
     with pytest.raises(ValidationError, match="valid names: bcb_usd_brl, binance_btcusdt"):
         settings_with("unknown_source")
+
+
+def test_gold_watermark_lookback_rejects_negative_minutes():
+    settings = settings_with("").model_dump()
+    settings["gold_watermark_lookback_minutes"] = -1
+
+    with pytest.raises(ValidationError):
+        PipelineSettings(**settings)

@@ -26,6 +26,7 @@ class PipelineSettings(BaseSettings):
     btc_ingestion_schedule: str
     usd_brl_ingestion_schedule: str
     historical_load_days: int = Field(gt=0, le=3650)
+    gold_watermark_lookback_minutes: int = Field(ge=0)
 
     @field_validator("simulate_failure", mode="before")
     @classmethod

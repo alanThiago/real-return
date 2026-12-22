@@ -234,3 +234,29 @@ def test_earliest_changed_date_is_null_when_nothing_changed():
     )
 
     assert earliest_changed_date(candles, quotes, watermark) is None
+
+
+def test_watermark_lookback_includes_only_changes_within_margin():
+    watermark = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    candles = pd.DataFrame(
+        [
+            {
+                "reference_date": date(2026, 12, 18),
+                "updated_at": datetime(
+                    2026, 12, 19, 11, 55, tzinfo=timezone.utc
+                ),
+            },
+            {
+                "reference_date": date(2026, 12, 17),
+                "updated_at": datetime(
+                    2026, 12, 19, 11, 49, tzinfo=timezone.utc
+                ),
+            },
+        ]
+    )
+    quotes = pd.DataFrame(columns=["quote_date", "updated_at"])
+
+    assert earliest_changed_date(candles, quotes, watermark, 10) == date(
+        2026, 12, 18
+    )
+    assert earliest_changed_date(candles, quotes, watermark, 4) is None

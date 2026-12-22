@@ -1,5 +1,5 @@
 from bisect import bisect_right
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 import logging
 import math
@@ -11,6 +11,7 @@ from airflow.providers.postgres.hooks.postgres import PostgresHook
 from core.tables import CONTROL_GOLD_WATERMARK, SILVER_CANDLES, SILVER_USD_BRL
 
 from pipeline.db import REALRETURN_DB_CONNECTION_ID
+from pipeline.settings import get_settings
 
 
 logger = logging.getLogger(__name__)
@@ -48,16 +49,22 @@ def earliest_changed_date(
     candles: pd.DataFrame,
     usd_brl: pd.DataFrame,
     watermark: datetime | None,
+    lookback_minutes: int = 0,
 ) -> date | None:
     """Return the oldest Silver date changed after the successful watermark."""
+    cutoff = (
+        watermark - timedelta(minutes=lookback_minutes)
+        if watermark is not None
+        else None
+    )
     dates: list[date] = []
     for frame, date_column in (
         (candles, "reference_date"),
         (usd_brl, "quote_date"),
     ):
         changed = frame
-        if watermark is not None and not frame.empty:
-            changed = frame.loc[frame["updated_at"] > watermark]
+        if cutoff is not None and not frame.empty:
+            changed = frame.loc[frame["updated_at"] > cutoff]
         if not changed.empty:
             dates.append(changed[date_column].min())
     return min(dates) if dates else None
@@ -65,6 +72,7 @@ def earliest_changed_date(
 
 def plan_recompute() -> dict[str, Any]:
     """Read the database clock, watermark and Silver changes for a Gold run."""
+    lookback_minutes = get_settings().gold_watermark_lookback_minutes
     hook = PostgresHook(postgres_conn_id=REALRETURN_DB_CONNECTION_ID)
     with hook.get_conn() as connection, connection.cursor() as cursor:
         cursor.execute("SELECT now()")
@@ -75,23 +83,31 @@ def plan_recompute() -> dict[str, Any]:
         )
         row = cursor.fetchone()
         watermark = row[0] if row else None
+        cutoff = (
+            watermark - timedelta(minutes=lookback_minutes)
+            if watermark is not None
+            else None
+        )
         cursor.execute(
-            f"SELECT reference_date, updated_at FROM {SILVER_CANDLES}"
+            f"SELECT min(reference_date), count(*) FROM {SILVER_CANDLES} "
+            "WHERE %s::timestamptz IS NULL OR updated_at > %s",
+            (cutoff, cutoff),
         )
-        candles = pd.DataFrame(
-            cursor.fetchall(), columns=["reference_date", "updated_at"]
+        candle_date, candle_count = cursor.fetchone()
+        cursor.execute(
+            f"SELECT min(quote_date), count(*) FROM {SILVER_USD_BRL} "
+            "WHERE %s::timestamptz IS NULL OR updated_at > %s",
+            (cutoff, cutoff),
         )
-        cursor.execute(f"SELECT quote_date, updated_at FROM {SILVER_USD_BRL}")
-        usd_brl = pd.DataFrame(
-            cursor.fetchall(), columns=["quote_date", "updated_at"]
-        )
+        quote_date, quote_count = cursor.fetchone()
 
-    recompute_from = earliest_changed_date(candles, usd_brl, watermark)
+    changed_dates = [value for value in (candle_date, quote_date) if value]
+    recompute_from = min(changed_dates) if changed_dates else None
     return {
         "run_started_at": run_started_at.isoformat(),
         "recompute_from": recompute_from.isoformat() if recompute_from else None,
         "has_changes": recompute_from is not None,
-        "rows_read": len(candles) + len(usd_brl),
+        "rows_read": candle_count + quote_count,
     }
 
 

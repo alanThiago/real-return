@@ -19,7 +19,11 @@ COPY packages/dashboard packages/dashboard
 
 RUN uv pip install --system --no-deps packages/core packages/dashboard
 
+RUN useradd --create-home --shell /usr/sbin/nologin dashboard
+
 WORKDIR /app
+
+USER dashboard
 
 CMD ["streamlit", "run", "/build/packages/dashboard/src/dashboard/app.py", "--server.address=0.0.0.0", "--server.port=8501"]
 

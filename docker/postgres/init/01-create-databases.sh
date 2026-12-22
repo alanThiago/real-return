@@ -27,6 +27,11 @@ WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = :'airflow_database') \
 SELECT format('CREATE DATABASE %I OWNER %I', :'project_database', :'pipeline_user')
 WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = :'project_database') \gexec
 
+SELECT format('REVOKE CONNECT, TEMPORARY ON DATABASE %I FROM PUBLIC', :'airflow_database') \gexec
+SELECT format('REVOKE CONNECT, TEMPORARY ON DATABASE %I FROM PUBLIC', :'project_database') \gexec
+
+SELECT format('GRANT CONNECT ON DATABASE %I TO %I', :'airflow_database', :'airflow_user') \gexec
+SELECT format('GRANT CONNECT ON DATABASE %I TO %I', :'project_database', :'pipeline_user') \gexec
 SELECT format('GRANT CONNECT ON DATABASE %I TO %I', :'project_database', :'dashboard_user') \gexec
 SQL
 

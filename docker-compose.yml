@@ -38,7 +38,6 @@ services:
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?Variável POSTGRES_USER ausente. Copie .env.example para .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Variável POSTGRES_PASSWORD ausente. Copie .env.example para .env}
-      POSTGRES_HOST: ${POSTGRES_HOST:?Variável POSTGRES_HOST ausente. Copie .env.example para .env}
       POSTGRES_PORT: ${POSTGRES_PORT:?Variável POSTGRES_PORT ausente. Copie .env.example para .env}
       AIRFLOW_DB_NAME: ${AIRFLOW_DB_NAME:?Variável AIRFLOW_DB_NAME ausente. Copie .env.example para .env}
       AIRFLOW_DB_USER: ${AIRFLOW_DB_USER:?Variável AIRFLOW_DB_USER ausente. Copie .env.example para .env}

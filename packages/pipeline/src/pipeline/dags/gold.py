@@ -8,6 +8,7 @@ from pipeline.audit import on_failure_callback, on_retry_callback, on_success_ca
 from pipeline.gold import (
     build_daily_returns as calculate_daily_returns,
     build_hourly_metrics as calculate_hourly_metrics,
+    commit_watermark as persist_watermark,
     plan_recompute as create_recompute_plan,
     read_daily_inputs,
     read_hourly_inputs,
@@ -98,7 +99,31 @@ def gold():
         )
         return plan
 
-    build_daily_returns(build_hourly_metrics(plan_recompute()))
+    @task(**CALLBACKS)
+    def commit_watermark(plan):
+        from datetime import datetime
+
+        written = persist_watermark(
+            datetime.fromisoformat(plan["run_started_at"])
+        )
+        push_metrics(
+            {
+                "window_start": (
+                    datetime_at_sao_paulo_midnight(
+                        date.fromisoformat(plan["recompute_from"])
+                    ).isoformat()
+                    if plan["recompute_from"]
+                    else None
+                ),
+                "rows_read": 0,
+                "rows_written": written,
+                "rows_rejected": 0,
+            }
+        )
+
+    commit_watermark(
+        build_daily_returns(build_hourly_metrics(plan_recompute()))
+    )
 
 
 def datetime_at_sao_paulo_midnight(value):

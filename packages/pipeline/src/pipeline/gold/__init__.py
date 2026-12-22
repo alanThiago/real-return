@@ -371,3 +371,22 @@ def write_daily_returns(returns: pd.DataFrame) -> int:
     with hook.get_conn() as connection, connection.cursor() as cursor:
         cursor.executemany(statement, returns.to_dict("records"))
         return cursor.rowcount
+
+
+def commit_watermark(run_started_at: datetime) -> int:
+    hook = PostgresHook(postgres_conn_id=REALRETURN_DB_CONNECTION_ID)
+    with hook.get_conn() as connection, connection.cursor() as cursor:
+        cursor.execute(
+            f"""
+            INSERT INTO {CONTROL_GOLD_WATERMARK} (
+                pipeline, watermark, updated_at
+            ) VALUES ('gold', %s, now())
+            ON CONFLICT (pipeline) DO UPDATE SET
+                watermark = EXCLUDED.watermark,
+                updated_at = now()
+            WHERE {CONTROL_GOLD_WATERMARK}.watermark
+                  IS DISTINCT FROM EXCLUDED.watermark
+            """,
+            (run_started_at,),
+        )
+        return cursor.rowcount

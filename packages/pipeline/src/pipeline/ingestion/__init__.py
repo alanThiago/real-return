@@ -1,9 +1,12 @@
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import timedelta
+import logging
 from typing import Any
 
 import pandas as pd
 import pandera.pandas as pa
+import requests
 from airflow.sdk import Asset, get_current_context, task, task_group
 
 from pipeline.assets import SILVER_CANDLES, SILVER_USD_BRL
@@ -16,6 +19,12 @@ from pipeline.contracts import (
     bcb_payload_to_frame,
     binance_payload_to_frame,
 )
+from pipeline.ingestion.resilience import (
+    should_simulate_failure,
+    should_use_sample,
+)
+from pipeline.samples import load_sample
+from pipeline.settings import get_settings
 
 SOURCE_BINANCE = "binance_btcusdt"
 SOURCE_BCB = "bcb_usd_brl"
@@ -24,6 +33,9 @@ CALLBACKS = {
     "on_retry_callback": on_retry_callback,
     "on_failure_callback": on_failure_callback,
 }
+EXTERNAL_APIS_POOL = "external_apis"
+logger = logging.getLogger(__name__)
+settings = get_settings()
 
 
 @dataclass(frozen=True)
@@ -63,8 +75,18 @@ def _push_metrics(metrics: dict[str, Any]) -> None:
 def ingestion_pipeline(source: str, window: dict[str, str]):
     config = SOURCES[source]
 
-    @task(**CALLBACKS)
+    @task(
+        retries=settings.ingestion_retries,
+        retry_delay=timedelta(seconds=settings.ingestion_retry_delay_seconds),
+        retry_exponential_backoff=True,
+        max_retry_delay=timedelta(
+            seconds=settings.ingestion_max_retry_delay_seconds
+        ),
+        pool=EXTERNAL_APIS_POOL,
+        **CALLBACKS,
+    )
     def extract(source_name: str, requested_window: dict[str, str]):
+        task_instance = get_current_context()["task_instance"]
         metrics = {
             "source": source_name,
             "window_start": requested_window["start"],
@@ -72,7 +94,34 @@ def ingestion_pipeline(source: str, window: dict[str, str]):
             "origin": "api",
         }
         _push_metrics(metrics)
-        pages = SOURCES[source_name].client(requested_window)
+        try:
+            if should_simulate_failure(
+                source_name,
+                settings.simulate_failure,
+                settings.simulate_failure_attempts,
+                task_instance.try_number,
+            ):
+                raise requests.ConnectionError(
+                    "Falha simulada por SIMULATE_FAILURE"
+                )
+            pages = SOURCES[source_name].client(requested_window)
+            origin = "api"
+        except requests.RequestException as error:
+            if not should_use_sample(
+                error, task_instance.try_number, settings.ingestion_retries
+            ):
+                raise
+            logger.warning(
+                "Source %s unavailable on final attempt; using sample snapshot",
+                source_name,
+            )
+            pages = load_sample(source_name)
+            origin = "sample"
+        pages = [{**page, "origin": origin} for page in pages]
+        if pages:
+            metrics["window_start"] = pages[0]["window_start"]
+            metrics["window_end"] = pages[-1]["window_end"]
+        metrics["origin"] = origin
         metrics["rows_read"] = sum(len(page["payload"]) for page in pages)
         _push_metrics(metrics)
         return pages
@@ -86,14 +135,20 @@ def ingestion_pipeline(source: str, window: dict[str, str]):
                 "start": page["window_start"],
                 "end": page["window_end"],
             }
-            persist_bronze(source_name, page_window, page["payload"], "api", run_id)
-            written_windows.append(page_window)
+            persist_bronze(
+                source_name,
+                page_window,
+                page["payload"],
+                page["origin"],
+                run_id,
+            )
+            written_windows.append({**page_window, "origin": page["origin"]})
         _push_metrics(
             {
                 "source": source_name,
                 "window_start": pages[0]["window_start"] if pages else None,
                 "window_end": pages[-1]["window_end"] if pages else None,
-                "origin": "api",
+                "origin": pages[0]["origin"] if pages else None,
                 "rows_written": len(pages),
             }
         )
@@ -116,7 +171,7 @@ def ingestion_pipeline(source: str, window: dict[str, str]):
             "source": source_name,
             "window_start": window_starts[0] if window_starts else None,
             "window_end": written_windows[-1]["end"] if written_windows else None,
-            "origin": "api",
+            "origin": written_windows[0]["origin"] if written_windows else None,
             "rows_read": len(frame),
             "rows_rejected": 0,
         }

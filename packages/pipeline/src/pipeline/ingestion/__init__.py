@@ -28,6 +28,7 @@ from pipeline.ingestion.resilience import (
 )
 from pipeline.samples import load_sample
 from pipeline.settings import get_settings
+from pipeline.silver import load_from_bronze, loaded_range
 
 CALLBACKS = {
     "on_success_callback": on_success_callback,
@@ -46,6 +47,8 @@ class SourceConfig:
     payload_to_frame: Callable[[Any], pd.DataFrame]
     schema: pa.DataFrameSchema
     silver_asset: Asset
+    silver_sql: str
+    silver_bind_parameters: dict[str, Any]
 
 
 SOURCES = {
@@ -55,6 +58,8 @@ SOURCES = {
         binance_payload_to_frame,
         BINANCE_SCHEMA,
         SILVER_CANDLES,
+        "binance.sql",
+        {"symbol": "BTCUSDT"},
     ),
     BCB_USD_BRL: SourceConfig(
         BCB_USD_BRL,
@@ -62,6 +67,8 @@ SOURCES = {
         bcb_payload_to_frame,
         BCB_SCHEMA,
         SILVER_USD_BRL,
+        "bcb.sql",
+        {},
     ),
 }
 
@@ -157,7 +164,7 @@ def ingestion_pipeline(source: str, window: dict[str, str]):
         )
         return written_windows
 
-    @task(outlets=[config.silver_asset], **CALLBACKS)
+    @task(**CALLBACKS)
     def validate_contract(
         source_name: str, written_windows: list[dict[str, str]]
     ):
@@ -186,6 +193,35 @@ def ingestion_pipeline(source: str, window: dict[str, str]):
             _push_metrics(metrics)
             raise
 
+    @task(retries=0, **CALLBACKS)
+    def load_silver(
+        source_name: str,
+        written_windows: list[dict[str, str]],
+        execution_window: dict[str, str],
+    ):
+        source_config = SOURCES[source_name]
+        interval = loaded_range(written_windows)
+        metrics = {
+            "source": source_name,
+            "window_start": interval["start"],
+            "window_end": interval["end"],
+            "origin": interval["origin"],
+        }
+        _push_metrics(metrics)
+        metrics.update(
+            load_from_bronze(
+                source_config.silver_sql,
+                source_name,
+                written_windows,
+                execution_window["end"],
+                source_config.silver_bind_parameters,
+            )
+        )
+        _push_metrics(metrics)
+        return interval
+
     pages = extract(source, window)
     written_windows = write_bronze(source, pages)
-    validate_contract(source, written_windows)
+    contract_validated = validate_contract(source, written_windows)
+    interval = load_silver(source, written_windows, window)
+    contract_validated >> interval

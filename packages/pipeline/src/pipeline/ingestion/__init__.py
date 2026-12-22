@@ -353,11 +353,16 @@ def ingestion_pipeline(source: str, window: dict[str, str]):
         _push_metrics(metrics)
         return interval
 
+    @task(outlets=[config.silver_asset], retries=0, **CALLBACKS)
+    def publish_silver(source_name: str):
+        logger.info("Silver asset is ready for source %s", source_name)
+
     pages = extract(source, window)
     written_windows = write_bronze(source, pages)
     contract_validated = validate_contract(source, written_windows)
     interval = load_silver(source, written_windows, window)
     contract_validated >> interval
+    checks = []
     for gate in config.quality_gates:
         check = SQLCheckOperator(
             task_id=gate.task_id,
@@ -368,3 +373,6 @@ def ingestion_pipeline(source: str, window: dict[str, str]):
             **CALLBACKS,
         )
         interval >> check
+        checks.append(check)
+    published = publish_silver(source)
+    checks >> published

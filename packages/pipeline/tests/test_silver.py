@@ -1,6 +1,33 @@
+from types import SimpleNamespace
+
+from jinja2 import Environment
+import pytest
+
 from pipeline.ingestion import BCB_QUALITY_GATES, BINANCE_QUALITY_GATES
 from pipeline.samples import load_sample
 from pipeline.silver import loaded_range
+
+
+ALL_QUALITY_GATES = BINANCE_QUALITY_GATES + BCB_QUALITY_GATES
+
+
+class FakeTaskInstance:
+    def __init__(self, interval):
+        self.interval = interval
+
+    def xcom_pull(self, task_ids):
+        assert task_ids == "source.load_silver"
+        return self.interval
+
+
+def render_gate_sql(gate, interval):
+    context = {
+        "ti": FakeTaskInstance(interval),
+        "task": SimpleNamespace(
+            task_group=SimpleNamespace(group_id="source")
+        ),
+    }
+    return Environment().from_string(gate.sql).render(context)
 
 
 def test_loaded_range_uses_first_and_last_written_page():
@@ -80,3 +107,31 @@ def test_bcb_declares_every_quality_gate_on_the_local_date_range():
     assert "quote_date >" in combined_sql
     assert "America/Sao_Paulo" in combined_sql
     assert all(".load_silver" in gate.sql for gate in BCB_QUALITY_GATES)
+
+
+@pytest.mark.parametrize("gate", ALL_QUALITY_GATES, ids=lambda gate: gate.task_id)
+def test_gate_sql_renders_real_nulls_for_an_empty_loaded_range(gate):
+    rendered = render_gate_sql(
+        gate, {"start": None, "end": None, "origin": None}
+    )
+
+    assert "None" not in rendered
+    assert rendered.count("NULL::timestamptz") == 2
+    assert "range_start IS NULL" in rendered
+    assert "range_end IS NULL" in rendered
+
+
+@pytest.mark.parametrize("gate", ALL_QUALITY_GATES, ids=lambda gate: gate.task_id)
+def test_gate_sql_renders_a_filled_loaded_range(gate):
+    rendered = render_gate_sql(
+        gate,
+        {
+            "start": "2026-12-20T00:00:00+00:00",
+            "end": "2026-12-21T00:00:00+00:00",
+            "origin": "api",
+        },
+    )
+
+    assert "'2026-12-20T00:00:00+00:00'::timestamptz" in rendered
+    assert "'2026-12-21T00:00:00+00:00'::timestamptz" in rendered
+    assert "NULL::timestamptz" not in rendered

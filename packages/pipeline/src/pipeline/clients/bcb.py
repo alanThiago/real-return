@@ -11,6 +11,10 @@ from pipeline.settings import get_settings
 ENDPOINT = "/bcdata.sgs.1/dados"
 SAO_PAULO = ZoneInfo("America/Sao_Paulo")
 NO_VALUES_DETAIL = "Value(s) not found"
+REQUEST_HEADERS = {
+    "Cache-Control": "no-cache",
+    "Accept": "application/json",
+}
 logger = logging.getLogger(__name__)
 
 
@@ -39,6 +43,7 @@ def fetch(window: dict[str, str]) -> list[dict[str, Any]]:
     ).astimezone(SAO_PAULO)
     response = requests.get(
         f"{settings.bcb_sgs_base_url.rstrip('/')}{ENDPOINT}",
+        headers=REQUEST_HEADERS,
         params={
             "formato": "json",
             "dataInicial": start.strftime("%d/%m/%Y"),

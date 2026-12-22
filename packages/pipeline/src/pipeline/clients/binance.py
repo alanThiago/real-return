@@ -13,6 +13,10 @@ SYMBOL = "BTCUSDT"
 INTERVAL = "1h"
 MAX_CANDLES_PER_PAGE = 1_000
 PAGE_DURATION = timedelta(hours=MAX_CANDLES_PER_PAGE)
+REQUEST_HEADERS = {
+    "Cache-Control": "no-cache",
+    "Accept": "application/json",
+}
 logger = logging.getLogger(__name__)
 
 
@@ -48,6 +52,7 @@ def fetch(window: dict[str, str]) -> list[dict[str, Any]]:
     for page_start, page_end in paginate_window(start, end):
         response = requests.get(
             f"{settings.binance_base_url.rstrip('/')}{ENDPOINT}",
+            headers=REQUEST_HEADERS,
             params={
                 "symbol": SYMBOL,
                 "interval": INTERVAL,

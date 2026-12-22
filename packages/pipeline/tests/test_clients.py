@@ -121,6 +121,29 @@ def test_bcb_returns_payload_and_sends_sao_paulo_date_range(monkeypatch):
         "dataInicial": "01/12/2025",
         "dataFinal": "03/12/2025",
     }
+    assert captured["headers"] == {
+        "Cache-Control": "no-cache",
+        "Accept": "application/json",
+    }
+
+
+def test_binance_requests_uncached_json(monkeypatch):
+    captured: dict[str, Any] = {}
+
+    def fake_get(url, **kwargs):
+        captured["url"] = url
+        captured.update(kwargs)
+        return FakeResponse(200, payload=[])
+
+    monkeypatch.setattr(requests, "get", fake_get)
+
+    pages = binance.fetch(WINDOW)
+
+    assert len(pages) == 1
+    assert captured["headers"] == {
+        "Cache-Control": "no-cache",
+        "Accept": "application/json",
+    }
 
 
 @pytest.mark.parametrize("client", [bcb, binance])

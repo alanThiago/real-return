@@ -48,7 +48,8 @@ def render(hours: pd.DataFrame, days: pd.DataFrame, alerts: pd.DataFrame) -> Non
         None if effects is None else f"BTC {format_percent(effects.btc)} · câmbio {format_percent(effects.fx)}",
     )
 
-    price = alt.Chart(hours).encode(x=alt.X("open_time:T", title="Data e hora"))
+    chart_hours = hours.astype({"close_usd": "float64", "close_brl": "float64"})
+    price = alt.Chart(chart_hours).encode(x=alt.X("open_time:T", title="Data e hora"))
     st.subheader("Bitcoin em dólar")
     st.altair_chart(
         price.transform_fold(

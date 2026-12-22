@@ -1,4 +1,5 @@
 from datetime import date, datetime, timezone
+from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
 
@@ -21,10 +22,10 @@ def frames(sample: bool = False, empty: bool = False):
     hours = pd.DataFrame(
         {
             "open_time": [NOW],
-            "close_usd": [100_000.0],
+            "close_usd": [Decimal("100000.00000000")],
             "usd_brl_rate": [5.25],
             "usd_brl_quote_date": [date.today()],
-            "close_brl": [525_000.0],
+            "close_brl": [Decimal("525000.00000000")],
             "sma_20": [99_000.0],
             "bb_upper": [101_000.0],
             "bb_lower": [97_000.0],

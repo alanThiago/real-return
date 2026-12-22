@@ -1,6 +1,8 @@
 import pytest
 from pydantic import ValidationError
 
+from conftest import ENVIRONMENT
+from dashboard.settings import DashboardSettings
 from pipeline.settings import PipelineSettings
 
 
@@ -53,3 +55,16 @@ def test_gold_watermark_lookback_rejects_negative_minutes():
 
     with pytest.raises(ValidationError):
         PipelineSettings(**settings)
+
+
+@pytest.mark.parametrize(
+    "settings_class", [PipelineSettings, DashboardSettings]
+)
+def test_all_settings_fields_have_isolated_test_environment_values(
+    settings_class,
+):
+    for field_name in settings_class.model_fields:
+        variable_name = field_name.upper()
+        assert variable_name in ENVIRONMENT, (
+            f"missing test environment variable: {variable_name}"
+        )

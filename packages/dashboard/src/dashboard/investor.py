@@ -3,6 +3,7 @@ import pandas as pd
 import streamlit as st
 
 from dashboard.formatting import (
+    SAO_PAULO,
     format_brl,
     format_date,
     format_datetime,
@@ -18,6 +19,19 @@ ALERT_NAMES = {
     "bb_upper_break": "Rompimento da banda superior",
     "bb_lower_break": "Rompimento da banda inferior",
     "usd_brl_daily_move": "Movimento diário do dólar",
+}
+
+PRICE_SERIES = {
+    "close_usd": "Fechamento",
+    "sma_20": "Média de 20 horas",
+    "bb_upper": "Banda superior",
+    "bb_lower": "Banda inferior",
+}
+
+RETURN_SERIES = {
+    "log_return_btc": "Efeito do BTC",
+    "log_return_fx": "Efeito do câmbio",
+    "log_return_brl": "Total",
 }
 
 
@@ -48,12 +62,21 @@ def render(hours: pd.DataFrame, days: pd.DataFrame, alerts: pd.DataFrame) -> Non
         None if effects is None else f"BTC {format_percent(effects.btc)} · câmbio {format_percent(effects.fx)}",
     )
 
-    chart_hours = hours.astype({"close_usd": "float64", "close_brl": "float64"})
-    price = alt.Chart(chart_hours).encode(x=alt.X("open_time:T", title="Data e hora"))
+    chart_hours = hours[["open_time", "close_brl", "rsi_14", *PRICE_SERIES]].astype(
+        {"close_usd": "float64", "close_brl": "float64"}
+    )
+    chart_hours["open_time"] = (
+        pd.to_datetime(chart_hours["open_time"], utc=True)
+        .dt.tz_convert(SAO_PAULO)
+        .dt.tz_localize(None)
+    )
+    price = alt.Chart(chart_hours.rename(columns=PRICE_SERIES)).encode(
+        x=alt.X("open_time:T", title="Data e hora (Brasília)")
+    )
     st.subheader("Bitcoin em dólar")
     st.altair_chart(
         price.transform_fold(
-            ["close_usd", "sma_20", "bb_upper", "bb_lower"], as_=["Série", "Valor"]
+            list(PRICE_SERIES.values()), as_=["Série", "Valor"]
         ).mark_line().encode(y=alt.Y("Valor:Q", title="US$"), color="Série:N"),
         width="stretch",
     )
@@ -68,7 +91,9 @@ def render(hours: pd.DataFrame, days: pd.DataFrame, alerts: pd.DataFrame) -> Non
         decomposition = completed.loc[:, ["reference_date", "log_return_btc", "log_return_fx", "log_return_brl"]].copy()
         for column in ("log_return_btc", "log_return_fx", "log_return_brl"):
             decomposition[column] = decomposition[column].map(lambda value: return_effects(value, value, value).total)
-        melted = decomposition.melt("reference_date", var_name="Efeito", value_name="Retorno")
+        melted = decomposition.rename(columns=RETURN_SERIES).melt(
+            "reference_date", var_name="Efeito", value_name="Retorno"
+        )
         st.subheader("Decomposição diária")
         st.altair_chart(
             alt.Chart(melted).mark_bar().encode(
@@ -81,8 +106,12 @@ def render(hours: pd.DataFrame, days: pd.DataFrame, alerts: pd.DataFrame) -> Non
         )
 
     st.subheader("RSI")
-    rsi = price.mark_line().encode(y=alt.Y("rsi_14:Q", scale=alt.Scale(domain=[0, 100])))
-    rules = alt.Chart(pd.DataFrame({"level": [30, 70]})).mark_rule(strokeDash=[4, 4]).encode(y="level:Q")
+    rsi = price.mark_line().encode(
+        y=alt.Y("rsi_14:Q", title="RSI", scale=alt.Scale(domain=[0, 100]))
+    )
+    rules = alt.Chart(pd.DataFrame({"level": [30, 70]})).mark_rule(
+        strokeDash=[4, 4]
+    ).encode(y=alt.Y("level:Q", title="RSI"))
     st.altair_chart(rsi + rules, width="stretch")
 
     st.subheader("Últimos alertas")

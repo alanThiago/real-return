@@ -19,7 +19,7 @@ e não a outros, e a carga histórica poderia virar um atalho sem contrato nem p
 
 ## Decisão
 
-Um único TaskGroup, `ingestion_pipeline(source, window)`, em `src/`, com a TaskFlow API:
+Um único TaskGroup, `ingestion_pipeline(source, window)`, no módulo `pipeline.ingestion`, com a TaskFlow API:
 
 - `source` é um `SourceConfig` com tudo o que é específico da fonte: cliente da API, contrato Pandera,
   tabela Silver e Asset produzido;

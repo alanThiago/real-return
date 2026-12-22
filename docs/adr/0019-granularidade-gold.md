@@ -33,7 +33,7 @@ As três são recalculadas juntas pelo `gold_builder` (ADR 0010). O recálculo r
 
 **6. A coluna de data de `silver.usd_brl` se chama `quote_date`**, não `date` como no ADR 0005, porque `date` é o nome de um tipo do SQL.
 
-O detalhamento de cada tabela está em [docs/data-model.md](../data-model.md).
+O detalhamento de cada tabela está em [docs/modelo-de-dados.md](../modelo-de-dados.md).
 
 ## Alternativas consideradas
 

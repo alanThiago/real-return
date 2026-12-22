@@ -15,7 +15,7 @@ O projeto também precisa funcionar na máquina de quem o avalia, mesmo que uma 
    e um `retry_delay` inicial curto. O intervalo cresce a cada tentativa e dá tempo para a API se recuperar.
 2. **Pool `external_apis`** com poucas vagas: limita quantas tarefas chamam as APIs ao mesmo tempo, inclusive no backfill.
 3. **Callbacks:** `on_retry_callback` e `on_failure_callback` registram cada tentativa e falha na tabela de auditoria (ADR 0012).
-4. **Fallback para amostra.** O repositório traz um retrato real de respostas das duas APIs, em `data/sample/`.
+4. **Fallback para amostra.** O repositório traz um retrato real de respostas das duas APIs, em `packages/pipeline/src/pipeline/samples/`, como package data.
    Na última tentativa (identificada pelo `try_number`), se a API continuar indisponível, a tarefa usa esse retrato em vez de falhar, e cada linha é gravada com `origin = 'sample'`.
 5. **`SIMULATE_FAILURE`:** variável de ambiente que força falhas na ingestão, para demonstrar retry e fallback.
 

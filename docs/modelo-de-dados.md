@@ -1,6 +1,6 @@
 # Modelo de dados — Real Return
 
-Este documento descreve as tabelas do banco `realreturn`: o que cada uma guarda, suas colunas, chaves e regras. A visão geral da arquitetura está em [architecture.md](architecture.md), e o porquê de cada regra está nos [ADRs](adr/README.md).
+Este documento descreve as tabelas do banco `realreturn`: o que cada uma guarda, suas colunas, chaves e regras. A visão geral da arquitetura está em [Documento de Arquitetura](arquitetura.md), e o porquê de cada regra está nos [ADRs](adr/README.md).
 
 ## Visão geral
 

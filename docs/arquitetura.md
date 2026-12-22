@@ -4,7 +4,7 @@ O Real Return é um pipeline de dados orquestrado pelo **Apache Airflow 3.4** qu
 
 Tudo sobe com um único `docker compose up`, sem cadastro, chave de API ou clique manual.
 
-> O problema de negócio está descrito no [Documento de Visão](vision.md). As decisões estão registradas nos [ADRs](adr/README.md), e as tabelas, no [Modelo de dados](data-model.md).
+> O problema de negócio está descrito no [Documento de Visão](visao.md). As decisões estão registradas nos [ADRs](adr/README.md), e as tabelas, no [Modelo de dados](modelo-de-dados.md).
 
 ## Como ler este documento
 
@@ -20,7 +20,7 @@ O documento segue o caminho do dado, do mais geral ao mais detalhado:
 | Dinâmicas | 3 fluxos | O que acontece numa execução real, passo a passo? |
 | Implantação | 1 visão | Em qual container Docker roda cada peça? |
 
-A organização do código em pacotes está no [ADR 0018](adr/0018-repository-structure-uv-workspace.md).
+A organização do código em pacotes está no [ADR 0018](adr/0018-estrutura-repositorio-uv-workspace.md).
 
 O nível 4 (código) não é desenhado: ele mudaria a cada commit, e o próprio C4 o trata como opcional.
 
@@ -35,7 +35,7 @@ Dois públicos usam o sistema:
 - o **investidor**, que acompanha o BTC em reais e quer saber de onde veio o resultado;
 - o **engenheiro de dados**, que opera o pipeline e acompanha a saúde dos dados.
 
-O sistema depende de duas fontes públicas, sem chave de acesso: a API de dados de mercado da **Binance** (velas do BTCUSDT) e o **SGS do Banco Central** (série 1, dólar comercial). A escolha das fontes está no [ADR 0004](adr/0004-sources-binance-bcb.md).
+O sistema depende de duas fontes públicas, sem chave de acesso: a API de dados de mercado da **Binance** (velas do BTCUSDT) e o **SGS do Banco Central** (série 1, dólar comercial). A escolha das fontes está no [ADR 0004](adr/0004-fontes-binance-bcb.md).
 
 ---
 
@@ -58,7 +58,7 @@ O **Airflow Scheduler** busca os dados nas fontes e os grava em camadas. O **Pai
 
 As quatro camadas são schemas do mesmo banco (`realreturn`) e aparecem separadas porque têm regras, chaves e consumidores diferentes. O Painel acessa o banco com um usuário somente leitura e nunca enxerga a Bronze nem a Silver.
 
-Decisões relacionadas: arquitetura medalhão ([ADR 0003](adr/0003-medallion-architecture.md)), Bronze no Postgres sem object storage ([ADR 0016](adr/0016-bronze-without-object-storage.md)), idempotência ([ADR 0005](adr/0005-idempotency-natural-keys-upsert.md)).
+Decisões relacionadas: arquitetura medalhão ([ADR 0003](adr/0003-arquitetura-medalhao.md)), Bronze no Postgres sem object storage ([ADR 0016](adr/0016-bronze-sem-object-storage.md)), idempotência ([ADR 0005](adr/0005-idempotencia-chaves-naturais-upsert.md)).
 
 ### 2.2 Plataforma Airflow
 
@@ -72,7 +72,7 @@ O Airflow roda com os três serviços obrigatórios da versão 3:
 | DAG Processor | Lê os arquivos de DAG e grava a versão serializada no banco de metadados |
 | API Server | Interface web, API REST e Execution API, pela qual as tarefas reportam o estado |
 
-Ficaram de fora, de propósito, os workers separados e o Redis (desnecessários com o LocalExecutor) e o Triggerer (nenhuma tarefa do projeto é adiável). Ver [ADR 0002](adr/0002-localexecutor-single-postgres.md).
+Ficaram de fora, de propósito, os workers separados e o Redis (desnecessários com o LocalExecutor) e o Triggerer (nenhuma tarefa do projeto é adiável). Ver [ADR 0002](adr/0002-localexecutor-postgres-unico.md).
 
 ---
 
@@ -93,7 +93,7 @@ O nível 3 do Scheduler é apresentado em quatro fatias, na ordem do caminho do 
 
 As três DAGs de ingestão usam a mesma fábrica, `ingestion_pipeline(source, window)`, e mudam apenas a fonte e a janela. Assim, a carga histórica passa pelo mesmo contrato, pelos mesmos portões e pela mesma auditoria que a ingestão regular.
 
-Decisões relacionadas: DAGs e agendamento por dados ([ADR 0010](adr/0010-dags-data-aware-scheduling.md)), carga histórica ([ADR 0015](adr/0015-historical-load.md)), fábrica de ingestão ([ADR 0017](adr/0017-ingestion-factory.md)).
+Decisões relacionadas: DAGs e agendamento por dados ([ADR 0010](adr/0010-dags-agendamento-por-dados.md)), carga histórica ([ADR 0015](adr/0015-carga-historica.md)), fábrica de ingestão ([ADR 0017](adr/0017-fabrica-de-ingestao.md)).
 
 ### 3.2 Extração: da API até a Bronze
 
@@ -101,7 +101,7 @@ Decisões relacionadas: DAGs e agendamento por dados ([ADR 0010](adr/0010-dags-d
 
 Os clientes `binance_client` e `bcb_client` buscam os dados da janela. Se a API continuar indisponível na última tentativa, eles leem o **retrato de amostra** guardado no repositório (`packages/pipeline/src/pipeline/samples/`). Toda gravação na Bronze passa por uma única função, `write_bronze(source, window, payload)`.
 
-Decisões relacionadas: resiliência e fallback ([ADR 0011](adr/0011-external-api-resilience.md)).
+Decisões relacionadas: resiliência e fallback ([ADR 0011](adr/0011-resiliencia-apis-externas.md)).
 
 ### 3.3 Carga: da Bronze até a Silver
 
@@ -109,7 +109,7 @@ Decisões relacionadas: resiliência e fallback ([ADR 0011](adr/0011-external-ap
 
 O `silver_loader` lê a resposta da janela na Bronze, valida o **contrato com a fonte** em Pandera e grava na Silver com upsert. Em seguida, o `quality_checks` roda o portão de qualidade sobre a tabela. Se o contrato ou o portão reprovam, a camada seguinte não roda, e a resposta original continua na Bronze para investigação.
 
-Decisões relacionadas: fuso horário e dia de referência ([ADR 0006](adr/0006-timezone-reference-date.md)), somente velas fechadas ([ADR 0008](adr/0008-closed-candles-only.md)), contrato com Pandera ([ADR 0013](adr/0013-source-contracts-pandera.md)).
+Decisões relacionadas: fuso horário e dia de referência ([ADR 0006](adr/0006-fuso-horario-dia-de-referencia.md)), somente velas fechadas ([ADR 0008](adr/0008-somente-velas-fechadas.md)), contrato com Pandera ([ADR 0013](adr/0013-contrato-fontes-pandera.md)).
 
 ### 3.4 Gold
 
@@ -125,7 +125,7 @@ O `gold_builder` faz a **recomputação guiada por alterações**:
 
 A mesma regra cobre a vela nova de cada hora, o dólar que chega atrasado e a carga histórica completa. O BTC em reais usa o último dólar disponível, e a decomposição do retorno usa log-retornos.
 
-A Gold tem três tabelas, em duas granularidades ([ADR 0019](adr/0019-gold-model-granularity.md)):
+A Gold tem três tabelas, em duas granularidades ([ADR 0019](adr/0019-granularidade-gold.md)):
 
 | Tabela | Uma linha por | Conteúdo |
 | --- | --- | --- |
@@ -133,9 +133,9 @@ A Gold tem três tabelas, em duas granularidades ([ADR 0019](adr/0019-gold-model
 | `gold.daily_returns` | dia de referência | Retorno em reais, decomposto entre BTC e câmbio |
 | `gold.alerts` | entrada em uma condição | Alertas de RSI, Bollinger e variação do dólar |
 
-As colunas, chaves e regras de cada tabela estão no [Modelo de dados](data-model.md).
+As colunas, chaves e regras de cada tabela estão no [Modelo de dados](modelo-de-dados.md).
 
-Decisões relacionadas: dólar em dias sem cotação ([ADR 0007](adr/0007-usd-missing-days-late-data.md)), retornos logarítmicos ([ADR 0009](adr/0009-log-returns.md)), granularidade da Gold ([ADR 0019](adr/0019-gold-model-granularity.md)).
+Decisões relacionadas: dólar em dias sem cotação ([ADR 0007](adr/0007-dolar-dias-sem-cotacao.md)), retornos logarítmicos ([ADR 0009](adr/0009-retornos-logaritmicos.md)), granularidade da Gold ([ADR 0019](adr/0019-granularidade-gold.md)).
 
 ---
 
@@ -177,7 +177,7 @@ Cada público vê o que precisa:
 | Quem cuida dos dados | Os dados estão em dia, completos e corretos? | Página "Saúde dos dados" do painel |
 | Investidor | Posso confiar no que estou vendo? | Selo de atualidade no painel |
 
-Ver [ADR 0012](adr/0012-data-observability.md).
+Ver [ADR 0012](adr/0012-observabilidade-de-dados.md).
 
 ---
 

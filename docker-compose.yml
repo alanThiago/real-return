@@ -176,6 +176,7 @@ services:
       REALRETURN_DB_NAME: ${REALRETURN_DB_NAME:?Variável REALRETURN_DB_NAME ausente. Copie .env.example para .env}
       DASHBOARD_DB_USER: ${DASHBOARD_DB_USER:?Variável DASHBOARD_DB_USER ausente. Copie .env.example para .env}
       DASHBOARD_DB_PASSWORD: ${DASHBOARD_DB_PASSWORD:?Variável DASHBOARD_DB_PASSWORD ausente. Copie .env.example para .env}
+      DASHBOARD_REFRESH_SECONDS: ${DASHBOARD_REFRESH_SECONDS:?Variável DASHBOARD_REFRESH_SECONDS ausente. Copie .env.example para .env}
     ports:
       - ${DASHBOARD_PORT:?Variável DASHBOARD_PORT ausente. Copie .env.example para .env}:8501
     healthcheck:

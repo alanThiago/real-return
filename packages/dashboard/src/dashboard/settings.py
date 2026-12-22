@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import SecretStr
+from pydantic import PositiveInt, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -12,6 +12,7 @@ class DashboardSettings(BaseSettings):
     realreturn_db_name: str
     dashboard_db_user: str
     dashboard_db_password: SecretStr
+    dashboard_refresh_seconds: PositiveInt
 
 
 @lru_cache

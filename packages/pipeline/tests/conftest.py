@@ -9,6 +9,7 @@ ENVIRONMENT = {
     "PIPELINE_DB_PASSWORD": "pipeline",
     "DASHBOARD_DB_USER": "dashboard_reader",
     "DASHBOARD_DB_PASSWORD": "dashboard_reader",
+    "DASHBOARD_REFRESH_SECONDS": "60",
     "BTC_INGESTION_SCHEDULE": "0 * * * *",
     "USD_BRL_INGESTION_SCHEDULE": "0 22 * * 1-5",
     "HISTORICAL_LOAD_DAYS": "90",

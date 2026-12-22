@@ -22,9 +22,10 @@ Um ADR aceito não é editado; se a decisão mudar, um novo ADR o substitui.
 | [0015](0015-carga-historica.md) | Carga histórica em DAG própria | Aceito |
 | [0016](0016-bronze-sem-object-storage.md) | Bronze no Postgres, sem object storage | Aceito |
 | [0017](0017-fabrica-de-ingestao.md) | Fábrica de ingestão reutilizável | Aceito |
-| [0018](0018-estrutura-repositorio-uv-workspace.md) | Estrutura do repositório com uv workspace | Aceito (regra de nomes de arquivo substituída pelo 0020) |
+| [0018](0018-estrutura-repositorio-uv-workspace.md) | Estrutura do repositório com uv workspace | Aceito (regra de nomes de arquivo substituída pelo 0020; montagem das DAGs substituída pelo 0022) |
 | [0019](0019-granularidade-gold.md) | Granularidade da Gold e regras do modelo de dados | Aceito |
 | [0020](0020-nomes-arquivos-documentacao.md) | Nomes dos arquivos de documentação em português | Aceito |
 | [0021](0021-configuracao-variaveis-de-ambiente.md) | Configuração por variáveis de ambiente com pydantic-settings | Aceito |
+| [0022](0022-imagem-autossuficiente.md) | Imagem autossuficiente, sem código montado do host | Aceito |
 
 Convenção: código e nomes de arquivos de código são em inglês. A documentação em `docs/`, inclusive o nome dos arquivos, é em português ([ADR 0020](0020-nomes-arquivos-documentacao.md)).

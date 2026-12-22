@@ -6,12 +6,15 @@ from airflow.sdk import dag, get_current_context, task
 from pipeline.assets import SILVER_CANDLES, SILVER_USD_BRL
 from pipeline.audit import on_failure_callback, on_retry_callback, on_success_callback
 from pipeline.gold import (
+    build_alerts as calculate_alerts,
     build_daily_returns as calculate_daily_returns,
     build_hourly_metrics as calculate_hourly_metrics,
     commit_watermark as persist_watermark,
     plan_recompute as create_recompute_plan,
     read_daily_inputs,
+    read_alert_inputs,
     read_hourly_inputs,
+    reconcile_alerts,
     write_daily_returns,
     write_hourly_metrics,
 )
@@ -100,6 +103,29 @@ def gold():
         return plan
 
     @task(**CALLBACKS)
+    def build_alerts(plan):
+        if not plan["has_changes"]:
+            push_metrics({"rows_read": 0, "rows_written": 0, "rows_rejected": 0})
+            return plan
+        recompute_from = date.fromisoformat(plan["recompute_from"])
+        hourly_metrics, daily_returns = read_alert_inputs(recompute_from)
+        alerts = calculate_alerts(
+            hourly_metrics, daily_returns, recompute_from
+        )
+        written = reconcile_alerts(alerts, recompute_from)
+        push_metrics(
+            {
+                "window_start": datetime_at_sao_paulo_midnight(
+                    recompute_from
+                ).isoformat(),
+                "rows_read": len(hourly_metrics) + len(daily_returns),
+                "rows_written": written,
+                "rows_rejected": 0,
+            }
+        )
+        return plan
+
+    @task(**CALLBACKS)
     def commit_watermark(plan):
         from datetime import datetime
 
@@ -122,7 +148,9 @@ def gold():
         )
 
     commit_watermark(
-        build_daily_returns(build_hourly_metrics(plan_recompute()))
+        build_alerts(
+            build_daily_returns(build_hourly_metrics(plan_recompute()))
+        )
     )
 
 

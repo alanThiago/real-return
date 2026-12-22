@@ -1,5 +1,5 @@
 from bisect import bisect_right
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 import logging
 import math
@@ -20,6 +20,9 @@ SMA_LONG_WINDOW = 50
 RSI_PERIOD = 14
 RSI_CANDLE_WINDOW = 101
 BOLLINGER_STANDARD_DEVIATIONS = 2.0
+RSI_OVERBOUGHT_THRESHOLD = 70.0
+RSI_OVERSOLD_THRESHOLD = 30.0
+USD_BRL_DAILY_MOVE_THRESHOLD = 0.01
 HOURLY_COLUMNS = [
     "symbol",
     "open_time",
@@ -47,6 +50,14 @@ DAILY_COLUMNS = [
     "log_return_brl",
     "is_complete",
     "origin",
+]
+ALERT_COLUMNS = [
+    "alert_type",
+    "symbol",
+    "reference_time",
+    "observed_value",
+    "threshold",
+    "message",
 ]
 
 
@@ -107,6 +118,152 @@ def add_technical_indicators(metrics: pd.DataFrame) -> pd.DataFrame:
             for position in range(len(close_values))
         ]
     return result
+
+
+def _format_number(value: float, decimal_places: int) -> str:
+    formatted = f"{value:,.{decimal_places}f}"
+    return formatted.translate(str.maketrans({",": ".", ".": ","}))
+
+
+def _hourly_alerts(hourly_metrics: pd.DataFrame) -> list[dict[str, Any]]:
+    definitions = (
+        (
+            "rsi_overbought",
+            "rsi_14",
+            lambda row: row["rsi_14"] > RSI_OVERBOUGHT_THRESHOLD,
+            RSI_OVERBOUGHT_THRESHOLD,
+            lambda row: "RSI entrou em sobrecompra: "
+            + _format_number(row["rsi_14"], 1),
+        ),
+        (
+            "rsi_oversold",
+            "rsi_14",
+            lambda row: row["rsi_14"] < RSI_OVERSOLD_THRESHOLD,
+            RSI_OVERSOLD_THRESHOLD,
+            lambda row: "RSI entrou em sobrevenda: "
+            + _format_number(row["rsi_14"], 1),
+        ),
+        (
+            "bb_upper_break",
+            "bb_upper",
+            lambda row: float(row["close_usd"]) > row["bb_upper"],
+            None,
+            lambda row: "BTC fechou acima da banda superior: US$ "
+            + _format_number(float(row["close_usd"]), 2),
+        ),
+        (
+            "bb_lower_break",
+            "bb_lower",
+            lambda row: float(row["close_usd"]) < row["bb_lower"],
+            None,
+            lambda row: "BTC fechou abaixo da banda inferior: US$ "
+            + _format_number(float(row["close_usd"]), 2),
+        ),
+    )
+    alerts: list[dict[str, Any]] = []
+    for _, symbol_rows in hourly_metrics.sort_values(
+        ["symbol", "open_time"]
+    ).groupby("symbol", sort=False):
+        records = symbol_rows.to_dict("records")
+        for alert_type, indicator, condition, fixed_threshold, message in definitions:
+            previous_matches = False
+            for row in records:
+                matches = not pd.isna(row[indicator]) and condition(row)
+                if matches and not previous_matches:
+                    threshold = (
+                        fixed_threshold
+                        if fixed_threshold is not None
+                        else float(row[indicator])
+                    )
+                    alerts.append(
+                        {
+                            "alert_type": alert_type,
+                            "symbol": row["symbol"],
+                            "reference_time": row["open_time"],
+                            "observed_value": float(
+                                row["rsi_14"]
+                                if indicator == "rsi_14"
+                                else row["close_usd"]
+                            ),
+                            "threshold": threshold,
+                            "message": message(row),
+                        }
+                    )
+                previous_matches = matches
+    return alerts
+
+
+def _daily_fx_alerts(daily_returns: pd.DataFrame) -> list[dict[str, Any]]:
+    alerts: list[dict[str, Any]] = []
+    for _, symbol_rows in daily_returns.sort_values(
+        ["symbol", "reference_date"]
+    ).groupby("symbol", sort=False):
+        previous_quote_date = None
+        for row in symbol_rows.to_dict("records"):
+            quote_changed = (
+                previous_quote_date is not None
+                and row["usd_brl_quote_date"] != previous_quote_date
+            )
+            value = row["log_return_fx"]
+            if quote_changed and not pd.isna(value) and abs(value) > USD_BRL_DAILY_MOVE_THRESHOLD:
+                direction = "subiu" if value > 0 else "caiu"
+                quote_date = row["usd_brl_quote_date"]
+                local_midnight = datetime.combine(
+                    quote_date,
+                    time.min,
+                    tzinfo=ZoneInfo("America/Sao_Paulo"),
+                ).astimezone(timezone.utc)
+                alerts.append(
+                    {
+                        "alert_type": "usd_brl_daily_move",
+                        "symbol": "USDBRL",
+                        "reference_time": local_midnight,
+                        "observed_value": float(value),
+                        "threshold": USD_BRL_DAILY_MOVE_THRESHOLD,
+                        "message": (
+                            f"Dólar {direction} {_format_number(abs(value) * 100, 2)}% "
+                            f"no dia (cotação de {quote_date.strftime('%d/%m/%Y')})"
+                        ),
+                    }
+                )
+            previous_quote_date = row["usd_brl_quote_date"]
+    return alerts
+
+
+def build_alerts(
+    hourly_metrics: pd.DataFrame,
+    daily_returns: pd.DataFrame,
+    recompute_from: date,
+) -> pd.DataFrame:
+    """Build alerts only on condition entry inside the recomputed interval."""
+    rows = _hourly_alerts(hourly_metrics) + _daily_fx_alerts(daily_returns)
+    start = datetime.combine(
+        recompute_from,
+        time.min,
+        tzinfo=ZoneInfo("America/Sao_Paulo"),
+    ).astimezone(timezone.utc)
+    rows = [row for row in rows if row["reference_time"] >= start]
+    return pd.DataFrame(rows, columns=ALERT_COLUMNS)
+
+
+def stale_alert_keys(
+    current: pd.DataFrame,
+    replacement: pd.DataFrame,
+    interval_start: datetime,
+) -> set[tuple[str, str, datetime]]:
+    """Return current alert keys absent from the replacement interval."""
+    key_columns = ["alert_type", "symbol", "reference_time"]
+    current_keys = {
+        tuple(row)
+        for row in current.loc[
+            current["reference_time"] >= interval_start, key_columns
+        ].itertuples(index=False, name=None)
+    }
+    replacement_keys = {
+        tuple(row)
+        for row in replacement[key_columns].itertuples(index=False, name=None)
+    }
+    return current_keys - replacement_keys
 
 
 def earliest_changed_date(
@@ -456,6 +613,131 @@ def write_daily_returns(returns: pd.DataFrame) -> int:
     with hook.get_conn() as connection, connection.cursor() as cursor:
         cursor.executemany(statement, returns.to_dict("records"))
         return cursor.rowcount
+
+
+def read_alert_inputs(
+    recompute_from: date,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    hook = PostgresHook(postgres_conn_id=REALRETURN_DB_CONNECTION_ID)
+    with hook.get_conn() as connection, connection.cursor() as cursor:
+        cursor.execute(
+            """
+            WITH previous_candle AS (
+                SELECT max(open_time) AS open_time
+                FROM gold.hourly_metrics
+                WHERE open_time < (%s::date::timestamp
+                                   AT TIME ZONE 'America/Sao_Paulo')
+            )
+            SELECT symbol, open_time, reference_date, close_usd,
+                   sma_20, sma_50, rsi_14, bb_upper, bb_lower
+            FROM gold.hourly_metrics
+            WHERE open_time >= (%s::date::timestamp
+                                AT TIME ZONE 'America/Sao_Paulo')
+               OR open_time = (SELECT open_time FROM previous_candle)
+            ORDER BY symbol, open_time
+            """,
+            (recompute_from, recompute_from),
+        )
+        hourly = pd.DataFrame(
+            cursor.fetchall(),
+            columns=[
+                "symbol",
+                "open_time",
+                "reference_date",
+                "close_usd",
+                "sma_20",
+                "sma_50",
+                "rsi_14",
+                "bb_upper",
+                "bb_lower",
+            ],
+        )
+        cursor.execute(
+            """
+            WITH previous_day AS (
+                SELECT max(reference_date) AS reference_date
+                FROM gold.daily_returns
+                WHERE reference_date < %s
+            )
+            SELECT symbol, reference_date, usd_brl_quote_date, log_return_fx
+            FROM gold.daily_returns
+            WHERE reference_date >= %s
+               OR reference_date = (SELECT reference_date FROM previous_day)
+            ORDER BY symbol, reference_date
+            """,
+            (recompute_from, recompute_from),
+        )
+        daily = pd.DataFrame(
+            cursor.fetchall(),
+            columns=[
+                "symbol",
+                "reference_date",
+                "usd_brl_quote_date",
+                "log_return_fx",
+            ],
+        )
+    return hourly, daily
+
+
+def reconcile_alerts(alerts: pd.DataFrame, recompute_from: date) -> int:
+    """Upsert replacement alerts and delete stale ones in one transaction."""
+    interval_start = datetime.combine(
+        recompute_from,
+        time.min,
+        tzinfo=ZoneInfo("America/Sao_Paulo"),
+    ).astimezone(timezone.utc)
+    hook = PostgresHook(postgres_conn_id=REALRETURN_DB_CONNECTION_ID)
+    with hook.get_conn() as connection, connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT alert_type, symbol, reference_time,
+                   observed_value, threshold, message
+            FROM gold.alerts
+            WHERE reference_time >= %s
+            """,
+            (interval_start,),
+        )
+        current = pd.DataFrame(cursor.fetchall(), columns=ALERT_COLUMNS)
+        stale = stale_alert_keys(current, alerts, interval_start)
+        written = 0
+        if not alerts.empty:
+            cursor.executemany(
+                """
+                INSERT INTO gold.alerts (
+                    alert_type, symbol, reference_time, observed_value,
+                    threshold, message, updated_at
+                ) VALUES (
+                    %(alert_type)s, %(symbol)s, %(reference_time)s,
+                    %(observed_value)s, %(threshold)s, %(message)s, now()
+                )
+                ON CONFLICT (alert_type, symbol, reference_time) DO UPDATE SET
+                    observed_value = EXCLUDED.observed_value,
+                    threshold = EXCLUDED.threshold,
+                    message = EXCLUDED.message,
+                    updated_at = now()
+                WHERE (
+                    gold.alerts.observed_value,
+                    gold.alerts.threshold,
+                    gold.alerts.message
+                ) IS DISTINCT FROM (
+                    EXCLUDED.observed_value,
+                    EXCLUDED.threshold,
+                    EXCLUDED.message
+                )
+                """,
+                alerts.to_dict("records"),
+            )
+            written += cursor.rowcount
+        if stale:
+            cursor.executemany(
+                """
+                DELETE FROM gold.alerts
+                WHERE alert_type = %s AND symbol = %s AND reference_time = %s
+                """,
+                list(stale),
+            )
+            written += cursor.rowcount
+        return written
 
 
 def commit_watermark(run_started_at: datetime) -> int:

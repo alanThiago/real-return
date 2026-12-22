@@ -3,5 +3,4 @@
 .env
 docs
 **/__pycache__
-logs
 

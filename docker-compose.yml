@@ -68,7 +68,7 @@ services:
       AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:?Variável AIRFLOW_ADMIN_PASSWORD ausente. Copie .env.example para .env}
       EXTERNAL_APIS_POOL_SLOTS: ${EXTERNAL_APIS_POOL_SLOTS:?Variável EXTERNAL_APIS_POOL_SLOTS ausente. Copie .env.example para .env}
     volumes:
-      - ./logs:/opt/airflow/logs
+      - airflow-logs:/opt/airflow/logs
     entrypoint: /bin/bash
     command:
       - -c
@@ -99,7 +99,7 @@ services:
     ports:
       - ${AIRFLOW_API_PORT:?Variável AIRFLOW_API_PORT ausente. Copie .env.example para .env}:8080
     volumes:
-      - ./logs:/opt/airflow/logs
+      - airflow-logs:/opt/airflow/logs
     healthcheck:
       test: ["CMD", "curl", "--fail", "http://localhost:8080/api/v2/monitor/health"]
       interval: 30s
@@ -120,7 +120,7 @@ services:
     environment:
       <<: [*airflow-environment, *pipeline-environment]
     volumes:
-      - ./logs:/opt/airflow/logs
+      - airflow-logs:/opt/airflow/logs
     healthcheck:
       test: ["CMD-SHELL", "airflow jobs check --job-type SchedulerJob --hostname \"$${HOSTNAME}\""]
       interval: 30s
@@ -141,7 +141,7 @@ services:
     environment:
       <<: [*airflow-environment, *pipeline-environment]
     volumes:
-      - ./logs:/opt/airflow/logs
+      - airflow-logs:/opt/airflow/logs
     healthcheck:
       test: ["CMD-SHELL", "airflow jobs check --job-type DagProcessorJob --hostname \"$${HOSTNAME}\""]
       interval: 30s
@@ -184,5 +184,6 @@ services:
         condition: service_healthy
 
 volumes:
+  airflow-logs:
   postgres-data:
 

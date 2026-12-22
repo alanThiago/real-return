@@ -4,6 +4,7 @@ import streamlit as st
 
 from dashboard.formatting import (
     SAO_PAULO,
+    escape_table_text,
     format_brl,
     format_date,
     format_datetime,
@@ -71,7 +72,7 @@ def render(hours: pd.DataFrame, days: pd.DataFrame, alerts: pd.DataFrame) -> Non
         .dt.tz_localize(None)
     )
     price = alt.Chart(chart_hours.rename(columns=PRICE_SERIES)).encode(
-        x=alt.X("open_time:T", title="Data e hora (Brasília)")
+        x=alt.X("open_time:T", title="Data e hora (Brasília)", axis=alt.Axis(format="%d/%m %H:%M"))
     )
     st.subheader("Bitcoin em dólar")
     st.altair_chart(
@@ -97,7 +98,7 @@ def render(hours: pd.DataFrame, days: pd.DataFrame, alerts: pd.DataFrame) -> Non
         st.subheader("Decomposição diária")
         st.altair_chart(
             alt.Chart(melted).mark_bar().encode(
-                x=alt.X("reference_date:T", title="Dia"),
+                x=alt.X("reference_date:T", title="Dia", axis=alt.Axis(format="%d/%m")),
                 y=alt.Y("Retorno:Q", title="Efeito", axis=alt.Axis(format="%")),
                 color="Efeito:N",
                 xOffset="Efeito:N",
@@ -122,7 +123,7 @@ def render(hours: pd.DataFrame, days: pd.DataFrame, alerts: pd.DataFrame) -> Non
         table["Data e hora"] = table["reference_time"].map(format_datetime)
         table["Tipo"] = table["alert_type"].map(ALERT_NAMES).fillna(table["alert_type"])
         st.table(
-            table[["Data e hora", "Tipo", "message"]].rename(columns={"message": "Mensagem"}),
+            table[["Data e hora", "Tipo", "message"]].map(escape_table_text).rename(columns={"message": "Mensagem"}),
             hide_index=True,
         )
 

@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pandas as pd
+from streamlit.dataframe_util import convert_arrow_bytes_to_pandas_df
 from streamlit.testing.v1 import AppTest
 
 
@@ -59,6 +60,17 @@ def frames(sample: bool = False, empty: bool = False):
             "finished_at": [NOW],
         }
     )
+    if sample:
+        failed = runs.iloc[0].to_dict()
+        failed.update(
+            dag_id="gold",
+            task_id="check_silver_candles_in_hourly_metrics",
+            status="failed",
+            origin=None,
+            rows_written=None,
+            error_message="Velas presentes na Gold: Test failed.\nQuery:\nSELECT :date: FROM gold.hourly_metrics",
+        )
+        runs = pd.concat([runs, pd.DataFrame([failed])], ignore_index=True)
     if empty:
         origins = origins.iloc[0:0]
         hours = hours.iloc[0:0]
@@ -113,3 +125,23 @@ def test_data_health_page_renders():
     assert len(app.table) == 2
     assert all(table.proto.hide_index for table in app.table)
     assert not app.dataframe
+    latest, problems = [table.value for table in app.table]
+    assert list(latest.columns) == ["Horário", "DAG", "Status", "Linhas gravadas"]
+    assert list(problems.columns) == ["Horário", "DAG", "Tarefa", "Status", "Origem", "Problema"]
+    assert list(problems["Problema"]) == ["", "Velas presentes na Gold"]
+    assert list(problems["Status"]) == ["sucesso", "falhou"]
+    assert problems["Origem"].iloc[0] == "amostra"
+    chart = app.get("vega_lite_chart")[0].proto
+    volume = convert_arrow_bytes_to_pandas_df(chart.datasets[0].data.data)
+    assert list(volume["source"]) == ["BTC (Binance)"]
+
+
+def test_data_health_problem_summary_omits_sql_and_escapes_shortcodes():
+    from dashboard.audit import format_audit_table, problem_summary
+
+    assert problem_summary("A" * 205 + "\nSELECT 1") == "A" * 200
+    assert problem_summary("Erro. Query: SELECT 1") == "Erro."
+    _, _, _, _, _, runs = frames(sample=True)
+    runs.loc[0, "error_message"] = "Falha no campo :date:\nSELECT 1"
+    table = format_audit_table(runs, ["finished_at", "status", "error_message"])
+    assert table.loc[0, "Problema"] == r"Falha no campo \:date\:"

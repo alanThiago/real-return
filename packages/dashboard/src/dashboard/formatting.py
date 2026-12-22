@@ -1,9 +1,15 @@
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+import re
 from zoneinfo import ZoneInfo
 
 
 SAO_PAULO = ZoneInfo("America/Sao_Paulo")
+
+
+def escape_table_text(value: str) -> str:
+    """Escape Markdown punctuation, including Streamlit shortcode delimiters."""
+    return re.sub(r"([\\`*_{}\[\]()#+.!|<>:&~])", r"\\\1", value)
 
 
 def _number(value: float | Decimal, decimals: int) -> str:

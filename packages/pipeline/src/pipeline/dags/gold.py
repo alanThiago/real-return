@@ -62,6 +62,9 @@ SELECT recompute_from IS NULL OR NOT EXISTS (
     SELECT 1
     FROM silver.candles AS candles
     WHERE candles.open_time >= interval_start
+      {% if plan.get("run_started_at") %}
+      AND candles.updated_at <= '{{ plan["run_started_at"] }}'::timestamptz
+      {% endif %}
       AND EXISTS (
           SELECT 1 FROM silver.usd_brl AS quotes
           WHERE quotes.quote_date <= candles.reference_date

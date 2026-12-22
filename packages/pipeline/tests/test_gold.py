@@ -1,10 +1,13 @@
 from datetime import date, datetime, timezone
 from decimal import Decimal
 import math
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
+from jinja2 import Template
 
+from pipeline.dags.gold import GOLD_QUALITY_GATES
 from pipeline.gold import (
     ALERT_COLUMNS,
     HOURLY_COLUMNS,
@@ -17,6 +20,23 @@ from pipeline.gold import (
     stale_alert_keys,
     wilder_rsi,
 )
+
+
+@pytest.mark.parametrize("run_started_at", [None, "2026-12-22T12:00:00+00:00"])
+def test_silver_candle_gate_renders_run_start_cutoff(run_started_at):
+    gate = next(
+        gate for gate in GOLD_QUALITY_GATES
+        if gate.task_id == "check_silver_candles_in_hourly_metrics"
+    )
+    plan = {"recompute_from": "2026-12-22"}
+    if run_started_at is not None:
+        plan["run_started_at"] = run_started_at
+    ti = SimpleNamespace(xcom_pull=lambda *, task_ids: plan)
+    sql = Template(gate.sql).render(ti=ti)
+    if run_started_at is None:
+        assert "candles.updated_at" not in sql
+    else:
+        assert f"candles.updated_at <= '{run_started_at}'::timestamptz" in sql
 
 
 def candle(open_time, reference_date, close="100.00000000", origin="api"):

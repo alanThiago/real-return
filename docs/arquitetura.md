@@ -135,7 +135,7 @@ A Gold tem três tabelas, em duas granularidades ([ADR 0019](adr/0019-granularid
 
 As colunas, chaves e regras de cada tabela estão no [Modelo de dados](modelo-de-dados.md).
 
-Decisões relacionadas: dólar em dias sem cotação ([ADR 0007](adr/0007-dolar-dias-sem-cotacao.md)), retornos logarítmicos ([ADR 0009](adr/0009-retornos-logaritmicos.md)), granularidade da Gold ([ADR 0019](adr/0019-granularidade-gold.md)).
+Decisões relacionadas: dólar em dias sem cotação ([ADR 0007](adr/0007-dolar-dias-sem-cotacao.md)), retornos logarítmicos ([ADR 0009](adr/0009-retornos-logaritmicos.md)), granularidade da Gold ([ADR 0019](adr/0019-granularidade-gold.md)), regras da recomputação ([ADR 0025](adr/0025-recomputacao-da-gold.md)).
 
 ---
 

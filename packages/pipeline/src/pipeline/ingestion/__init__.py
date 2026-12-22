@@ -8,6 +8,7 @@ import pandas as pd
 import pandera.pandas as pa
 import requests
 from airflow.sdk import Asset, get_current_context, task, task_group
+from airflow.sdk.exceptions import AirflowFailException
 
 from pipeline.assets import SILVER_CANDLES, SILVER_USD_BRL
 from pipeline.audit import on_failure_callback, on_retry_callback, on_success_callback
@@ -20,6 +21,7 @@ from pipeline.contracts import (
     binance_payload_to_frame,
 )
 from pipeline.ingestion.resilience import (
+    is_unavailability,
     should_simulate_failure,
     should_use_sample,
 )
@@ -107,6 +109,8 @@ def ingestion_pipeline(source: str, window: dict[str, str]):
             pages = SOURCES[source_name].client(requested_window)
             origin = "api"
         except requests.RequestException as error:
+            if not is_unavailability(error):
+                raise AirflowFailException(str(error)) from error
             if not should_use_sample(
                 error, task_instance.try_number, settings.ingestion_retries
             ):

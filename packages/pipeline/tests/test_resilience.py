@@ -2,6 +2,7 @@ import pytest
 import requests
 
 from pipeline.ingestion.resilience import (
+    is_unavailability,
     should_simulate_failure,
     should_use_sample,
 )
@@ -11,6 +12,26 @@ def http_error(status_code: int) -> requests.HTTPError:
     response = requests.Response()
     response.status_code = status_code
     return requests.HTTPError(response=response)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        requests.ConnectionError(),
+        requests.Timeout(),
+        http_error(500),
+        http_error(503),
+        http_error(429),
+        http_error(418),
+    ],
+)
+def test_identifies_unavailability(error):
+    assert is_unavailability(error)
+
+
+@pytest.mark.parametrize("status_code", [400, 401, 403, 404])
+def test_rejects_other_client_errors_as_unavailability(status_code):
+    assert not is_unavailability(http_error(status_code))
 
 
 @pytest.mark.parametrize(

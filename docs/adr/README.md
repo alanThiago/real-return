@@ -31,5 +31,6 @@ Um ADR aceito não é editado; se a decisão mudar, um novo ADR o substitui.
 | [0024](0024-carga-silver-e-portoes.md) | Carga da Silver em SQL e portões no intervalo carregado | Aceito |
 | [0025](0025-recomputacao-da-gold.md) | Regras da recomputação da Gold | Aceito |
 | [0026](0026-margem-da-marca-dagua-e-resposta-invalida.md) | Margem da marca d'água e resposta inválida das APIs | Aceito |
+| [0027](0027-indicadores-alertas-e-portoes-da-gold.md) | Indicadores deterministas, alertas que deixam de valer e portões da Gold | Aceito |
 
 Convenção: código e nomes de arquivos de código são em inglês. A documentação em `docs/`, inclusive o nome dos arquivos, é em português ([ADR 0020](0020-nomes-arquivos-documentacao.md)).

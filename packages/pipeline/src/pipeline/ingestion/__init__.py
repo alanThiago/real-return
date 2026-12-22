@@ -50,10 +50,11 @@ class QualityGate:
 
 
 LOADED_RANGE_CTE = """
+{% set loaded_range = ti.xcom_pull(task_ids=task.task_group.group_id ~ ".load_silver") %}
 WITH loaded_range AS (
     SELECT
-        '{{ ti.xcom_pull(task_ids=task.task_group.group_id ~ ".load_silver")["start"] }}'::timestamptz AS range_start,
-        '{{ ti.xcom_pull(task_ids=task.task_group.group_id ~ ".load_silver")["end"] }}'::timestamptz AS range_end
+        {{ "'" ~ loaded_range["start"] ~ "'" if loaded_range["start"] else "NULL" }}::timestamptz AS range_start,
+        {{ "'" ~ loaded_range["end"] ~ "'" if loaded_range["end"] else "NULL" }}::timestamptz AS range_end
 )
 """
 
@@ -63,15 +64,18 @@ BINANCE_QUALITY_GATES = (
         "candles must not contain null columns in the loaded range",
         LOADED_RANGE_CTE
         + """
-SELECT count(*) = 0
-FROM silver.candles, loaded_range
-WHERE open_time >= range_start AND open_time < range_end
-  AND (
-      symbol IS NULL OR open_time IS NULL OR close_time IS NULL
-      OR open IS NULL OR high IS NULL OR low IS NULL OR close IS NULL
-      OR volume IS NULL OR quote_volume IS NULL OR trade_count IS NULL
-      OR reference_date IS NULL OR origin IS NULL OR updated_at IS NULL
-  )
+SELECT range_start IS NULL OR range_end IS NULL OR NOT EXISTS (
+    SELECT 1
+    FROM silver.candles
+    WHERE open_time >= range_start AND open_time < range_end
+      AND (
+          symbol IS NULL OR open_time IS NULL OR close_time IS NULL
+          OR open IS NULL OR high IS NULL OR low IS NULL OR close IS NULL
+          OR volume IS NULL OR quote_volume IS NULL OR trade_count IS NULL
+          OR reference_date IS NULL OR origin IS NULL OR updated_at IS NULL
+      )
+)
+FROM loaded_range
 """,
     ),
     QualityGate(
@@ -79,14 +83,14 @@ WHERE open_time >= range_start AND open_time < range_end
         "candles must not repeat open_time in the loaded range",
         LOADED_RANGE_CTE
         + """
-SELECT count(*) = 0
-FROM (
-    SELECT open_time
-    FROM silver.candles, loaded_range
+SELECT range_start IS NULL OR range_end IS NULL OR NOT EXISTS (
+    SELECT 1
+    FROM silver.candles
     WHERE open_time >= range_start AND open_time < range_end
     GROUP BY open_time
     HAVING count(*) > 1
-) AS duplicates
+)
+FROM loaded_range
 """,
     ),
     QualityGate(
@@ -94,10 +98,13 @@ FROM (
         "candle prices must be greater than zero in the loaded range",
         LOADED_RANGE_CTE
         + """
-SELECT count(*) = 0
-FROM silver.candles, loaded_range
-WHERE open_time >= range_start AND open_time < range_end
-  AND (open <= 0 OR high <= 0 OR low <= 0 OR close <= 0)
+SELECT range_start IS NULL OR range_end IS NULL OR NOT EXISTS (
+    SELECT 1
+    FROM silver.candles
+    WHERE open_time >= range_start AND open_time < range_end
+      AND (open <= 0 OR high <= 0 OR low <= 0 OR close <= 0)
+)
+FROM loaded_range
 """,
     ),
     QualityGate(
@@ -105,10 +112,13 @@ WHERE open_time >= range_start AND open_time < range_end
         "candle high must be greater than or equal to low",
         LOADED_RANGE_CTE
         + """
-SELECT count(*) = 0
-FROM silver.candles, loaded_range
-WHERE open_time >= range_start AND open_time < range_end
-  AND high < low
+SELECT range_start IS NULL OR range_end IS NULL OR NOT EXISTS (
+    SELECT 1
+    FROM silver.candles
+    WHERE open_time >= range_start AND open_time < range_end
+      AND high < low
+)
+FROM loaded_range
 """,
     ),
     QualityGate(
@@ -117,8 +127,10 @@ WHERE open_time >= range_start AND open_time < range_end
         LOADED_RANGE_CTE
         + """
 SELECT
-    count(candles.open_time)
-    = extract(epoch FROM (range_end - range_start))::bigint / 3600
+    range_start IS NULL
+    OR range_end IS NULL
+    OR count(candles.open_time)
+       = extract(epoch FROM (range_end - range_start))::bigint / 3600
 FROM loaded_range
 LEFT JOIN silver.candles AS candles
   ON candles.open_time >= range_start AND candles.open_time < range_end
@@ -133,12 +145,15 @@ BCB_QUALITY_GATES = (
         "USD/BRL quotes must not contain null columns in the loaded range",
         LOADED_RANGE_CTE
         + """
-SELECT count(*) = 0
-FROM silver.usd_brl, loaded_range
-WHERE quote_date >= (range_start AT TIME ZONE 'America/Sao_Paulo')::date
-  AND quote_date <= ((range_end - interval '1 microsecond')
-                     AT TIME ZONE 'America/Sao_Paulo')::date
-  AND (quote_date IS NULL OR rate IS NULL OR origin IS NULL OR updated_at IS NULL)
+SELECT range_start IS NULL OR range_end IS NULL OR NOT EXISTS (
+    SELECT 1
+    FROM silver.usd_brl
+    WHERE quote_date >= (range_start AT TIME ZONE 'America/Sao_Paulo')::date
+      AND quote_date <= ((range_end - interval '1 microsecond')
+                         AT TIME ZONE 'America/Sao_Paulo')::date
+      AND (quote_date IS NULL OR rate IS NULL OR origin IS NULL OR updated_at IS NULL)
+)
+FROM loaded_range
 """,
     ),
     QualityGate(
@@ -146,12 +161,15 @@ WHERE quote_date >= (range_start AT TIME ZONE 'America/Sao_Paulo')::date
         "USD/BRL rates must be greater than zero in the loaded range",
         LOADED_RANGE_CTE
         + """
-SELECT count(*) = 0
-FROM silver.usd_brl, loaded_range
-WHERE quote_date >= (range_start AT TIME ZONE 'America/Sao_Paulo')::date
-  AND quote_date <= ((range_end - interval '1 microsecond')
-                     AT TIME ZONE 'America/Sao_Paulo')::date
-  AND rate <= 0
+SELECT range_start IS NULL OR range_end IS NULL OR NOT EXISTS (
+    SELECT 1
+    FROM silver.usd_brl
+    WHERE quote_date >= (range_start AT TIME ZONE 'America/Sao_Paulo')::date
+      AND quote_date <= ((range_end - interval '1 microsecond')
+                         AT TIME ZONE 'America/Sao_Paulo')::date
+      AND rate <= 0
+)
+FROM loaded_range
 """,
     ),
     QualityGate(
@@ -159,12 +177,15 @@ WHERE quote_date >= (range_start AT TIME ZONE 'America/Sao_Paulo')::date
         "USD/BRL quote dates must not be in the future in Sao Paulo",
         LOADED_RANGE_CTE
         + """
-SELECT count(*) = 0
-FROM silver.usd_brl, loaded_range
-WHERE quote_date >= (range_start AT TIME ZONE 'America/Sao_Paulo')::date
-  AND quote_date <= ((range_end - interval '1 microsecond')
-                     AT TIME ZONE 'America/Sao_Paulo')::date
-  AND quote_date > (CURRENT_TIMESTAMP AT TIME ZONE 'America/Sao_Paulo')::date
+SELECT range_start IS NULL OR range_end IS NULL OR NOT EXISTS (
+    SELECT 1
+    FROM silver.usd_brl
+    WHERE quote_date >= (range_start AT TIME ZONE 'America/Sao_Paulo')::date
+      AND quote_date <= ((range_end - interval '1 microsecond')
+                         AT TIME ZONE 'America/Sao_Paulo')::date
+      AND quote_date > (CURRENT_TIMESTAMP AT TIME ZONE 'America/Sao_Paulo')::date
+)
+FROM loaded_range
 """,
     ),
 )

@@ -39,6 +39,11 @@ def test_is_business_day():
     assert is_business_day(date(2025, 4, 22))
 
 
+def test_black_awareness_day_became_national_holiday_in_2024():
+    assert is_business_day(date(2023, 11, 20))
+    assert not is_business_day(date(2024, 11, 20))
+
+
 def test_previous_business_day_crosses_carnival():
     assert previous_business_day(date(2025, 3, 5)) == date(2025, 2, 28)
 

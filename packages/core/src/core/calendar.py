@@ -20,7 +20,7 @@ def easter(year: int) -> date:
 def national_holidays(year: int) -> set[date]:
     """Return the national and movable holidays adopted by the product."""
     easter_sunday = easter(year)
-    return {
+    holidays = {
         date(year, 1, 1),
         easter_sunday - timedelta(days=48),
         easter_sunday - timedelta(days=47),
@@ -32,9 +32,12 @@ def national_holidays(year: int) -> set[date]:
         date(year, 10, 12),
         date(year, 11, 2),
         date(year, 11, 15),
-        date(year, 11, 20),
         date(year, 12, 25),
     }
+    # Law 14,759/2023 made Black Awareness Day a national holiday from 2024.
+    if year >= 2024:
+        holidays.add(date(year, 11, 20))
+    return holidays
 
 
 def is_business_day(day: date) -> bool:

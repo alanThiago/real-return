@@ -28,5 +28,6 @@ Um ADR aceito não é editado; se a decisão mudar, um novo ADR o substitui.
 | [0021](0021-configuracao-variaveis-de-ambiente.md) | Configuração por variáveis de ambiente com pydantic-settings | Aceito |
 | [0022](0022-imagem-autossuficiente.md) | Imagem autossuficiente, sem código montado do host | Aceito |
 | [0023](0023-criterio-de-fallback.md) | Quando a ingestão usa a amostra | Aceito |
+| [0024](0024-carga-silver-e-portoes.md) | Carga da Silver em SQL e portões no intervalo carregado | Aceito |
 
 Convenção: código e nomes de arquivos de código são em inglês. A documentação em `docs/`, inclusive o nome dos arquivos, é em português ([ADR 0020](0020-nomes-arquivos-documentacao.md)).

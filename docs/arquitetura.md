@@ -107,9 +107,9 @@ Decisões relacionadas: resiliência e fallback ([ADR 0011](adr/0011-resiliencia
 
 ![C3c — Carga Silver](img/C3c-Carga-Silver.png)
 
-O `silver_loader` lê a resposta da janela na Bronze, valida o **contrato com a fonte** em Pandera e grava na Silver com upsert. Em seguida, o `quality_checks` roda o portão de qualidade sobre a tabela. Se o contrato ou o portão reprovam, a camada seguinte não roda, e a resposta original continua na Bronze para investigação.
+O `silver_loader` lê a resposta da janela na Bronze, valida o **contrato com a fonte** em Pandera e grava na Silver com um upsert feito em SQL, direto do `jsonb` da Bronze, que só regrava as linhas que mudaram. Em seguida, o `quality_checks` roda os portões de qualidade sobre o intervalo que acabou de ser carregado. Só se todos passarem, o Asset da Silver é atualizado e a Gold é disparada. Se o contrato ou um portão reprova, a camada seguinte não roda, e a resposta original continua na Bronze para investigação.
 
-Decisões relacionadas: fuso horário e dia de referência ([ADR 0006](adr/0006-fuso-horario-dia-de-referencia.md)), somente velas fechadas ([ADR 0008](adr/0008-somente-velas-fechadas.md)), contrato com Pandera ([ADR 0013](adr/0013-contrato-fontes-pandera.md)).
+Decisões relacionadas: fuso horário e dia de referência ([ADR 0006](adr/0006-fuso-horario-dia-de-referencia.md)), somente velas fechadas ([ADR 0008](adr/0008-somente-velas-fechadas.md)), contrato com Pandera ([ADR 0013](adr/0013-contrato-fontes-pandera.md)), carga da Silver e portões ([ADR 0024](adr/0024-carga-silver-e-portoes.md)).
 
 ### 3.4 Gold
 

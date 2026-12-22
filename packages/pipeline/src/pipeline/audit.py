@@ -16,7 +16,23 @@ def _record(context: dict[str, Any], status: str) -> None:
         metrics = task_instance.xcom_pull(
             task_ids=task_instance.task_id, key="audit_metrics"
         ) or {}
+        task_params = context["task"].params
+        if task_params.get("quality_rule"):
+            group_id = context["task"].task_group.group_id
+            loaded = task_instance.xcom_pull(
+                task_ids=f"{group_id}.load_silver"
+            ) or {}
+            metrics = {
+                "source": task_params.get("source"),
+                "window_start": loaded.get("start"),
+                "window_end": loaded.get("end"),
+                "origin": loaded.get("origin"),
+                **metrics,
+            }
         exception = context.get("exception")
+        error_message = str(exception) if exception else None
+        if exception and task_params.get("quality_rule"):
+            error_message = f"{task_params['quality_rule']}: {exception}"
         PostgresHook(postgres_conn_id=REALRETURN_DB_CONNECTION_ID).run(
             f"""
                 INSERT INTO {AUDIT_PIPELINE_RUNS} (
@@ -54,7 +70,7 @@ def _record(context: dict[str, Any], status: str) -> None:
                 metrics.get("rows_read"),
                 metrics.get("rows_written"),
                 metrics.get("rows_rejected"),
-                str(exception) if exception else None,
+                error_message,
                 task_instance.start_date or datetime.now(timezone.utc),
                 datetime.now(timezone.utc),
             ),

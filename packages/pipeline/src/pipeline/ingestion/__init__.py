@@ -7,6 +7,7 @@ from typing import Any
 import pandas as pd
 import pandera.pandas as pa
 import requests
+from airflow.providers.common.sql.operators.sql import SQLCheckOperator
 from airflow.sdk import Asset, get_current_context, task, task_group
 from airflow.sdk.exceptions import AirflowFailException
 from core.sources import BCB_USD_BRL, BINANCE_BTCUSDT
@@ -29,6 +30,7 @@ from pipeline.ingestion.resilience import (
 from pipeline.samples import load_sample
 from pipeline.settings import get_settings
 from pipeline.silver import load_from_bronze, loaded_range
+from pipeline.db import REALRETURN_DB_CONNECTION_ID
 
 CALLBACKS = {
     "on_success_callback": on_success_callback,
@@ -41,6 +43,134 @@ settings = get_settings()
 
 
 @dataclass(frozen=True)
+class QualityGate:
+    task_id: str
+    rule: str
+    sql: str
+
+
+LOADED_RANGE_CTE = """
+WITH loaded_range AS (
+    SELECT
+        '{{ ti.xcom_pull(task_ids=task.task_group.group_id ~ ".load_silver")["start"] }}'::timestamptz AS range_start,
+        '{{ ti.xcom_pull(task_ids=task.task_group.group_id ~ ".load_silver")["end"] }}'::timestamptz AS range_end
+)
+"""
+
+BINANCE_QUALITY_GATES = (
+    QualityGate(
+        "check_no_nulls",
+        "candles must not contain null columns in the loaded range",
+        LOADED_RANGE_CTE
+        + """
+SELECT count(*) = 0
+FROM silver.candles, loaded_range
+WHERE open_time >= range_start AND open_time < range_end
+  AND (
+      symbol IS NULL OR open_time IS NULL OR close_time IS NULL
+      OR open IS NULL OR high IS NULL OR low IS NULL OR close IS NULL
+      OR volume IS NULL OR quote_volume IS NULL OR trade_count IS NULL
+      OR reference_date IS NULL OR origin IS NULL OR updated_at IS NULL
+  )
+""",
+    ),
+    QualityGate(
+        "check_unique_open_time",
+        "candles must not repeat open_time in the loaded range",
+        LOADED_RANGE_CTE
+        + """
+SELECT count(*) = 0
+FROM (
+    SELECT open_time
+    FROM silver.candles, loaded_range
+    WHERE open_time >= range_start AND open_time < range_end
+    GROUP BY open_time
+    HAVING count(*) > 1
+) AS duplicates
+""",
+    ),
+    QualityGate(
+        "check_positive_prices",
+        "candle prices must be greater than zero in the loaded range",
+        LOADED_RANGE_CTE
+        + """
+SELECT count(*) = 0
+FROM silver.candles, loaded_range
+WHERE open_time >= range_start AND open_time < range_end
+  AND (open <= 0 OR high <= 0 OR low <= 0 OR close <= 0)
+""",
+    ),
+    QualityGate(
+        "check_high_not_below_low",
+        "candle high must be greater than or equal to low",
+        LOADED_RANGE_CTE
+        + """
+SELECT count(*) = 0
+FROM silver.candles, loaded_range
+WHERE open_time >= range_start AND open_time < range_end
+  AND high < low
+""",
+    ),
+    QualityGate(
+        "check_no_hourly_gaps",
+        "candle count must equal the loaded range hour count",
+        LOADED_RANGE_CTE
+        + """
+SELECT
+    count(candles.open_time)
+    = extract(epoch FROM (range_end - range_start))::bigint / 3600
+FROM loaded_range
+LEFT JOIN silver.candles AS candles
+  ON candles.open_time >= range_start AND candles.open_time < range_end
+GROUP BY range_start, range_end
+""",
+    ),
+)
+
+BCB_QUALITY_GATES = (
+    QualityGate(
+        "check_no_nulls",
+        "USD/BRL quotes must not contain null columns in the loaded range",
+        LOADED_RANGE_CTE
+        + """
+SELECT count(*) = 0
+FROM silver.usd_brl, loaded_range
+WHERE quote_date >= (range_start AT TIME ZONE 'America/Sao_Paulo')::date
+  AND quote_date <= ((range_end - interval '1 microsecond')
+                     AT TIME ZONE 'America/Sao_Paulo')::date
+  AND (quote_date IS NULL OR rate IS NULL OR origin IS NULL OR updated_at IS NULL)
+""",
+    ),
+    QualityGate(
+        "check_positive_rate",
+        "USD/BRL rates must be greater than zero in the loaded range",
+        LOADED_RANGE_CTE
+        + """
+SELECT count(*) = 0
+FROM silver.usd_brl, loaded_range
+WHERE quote_date >= (range_start AT TIME ZONE 'America/Sao_Paulo')::date
+  AND quote_date <= ((range_end - interval '1 microsecond')
+                     AT TIME ZONE 'America/Sao_Paulo')::date
+  AND rate <= 0
+""",
+    ),
+    QualityGate(
+        "check_no_future_quote",
+        "USD/BRL quote dates must not be in the future in Sao Paulo",
+        LOADED_RANGE_CTE
+        + """
+SELECT count(*) = 0
+FROM silver.usd_brl, loaded_range
+WHERE quote_date >= (range_start AT TIME ZONE 'America/Sao_Paulo')::date
+  AND quote_date <= ((range_end - interval '1 microsecond')
+                     AT TIME ZONE 'America/Sao_Paulo')::date
+  AND quote_date > (CURRENT_TIMESTAMP AT TIME ZONE 'America/Sao_Paulo')::date
+""",
+    ),
+)
+
+
+@dataclass(frozen=True)
 class SourceConfig:
     name: str
     client: Callable[[dict[str, str]], list[dict[str, Any]]]
@@ -49,6 +179,7 @@ class SourceConfig:
     silver_asset: Asset
     silver_sql: str
     silver_bind_parameters: dict[str, Any]
+    quality_gates: tuple[QualityGate, ...]
 
 
 SOURCES = {
@@ -60,6 +191,7 @@ SOURCES = {
         SILVER_CANDLES,
         "binance.sql",
         {"symbol": "BTCUSDT"},
+        BINANCE_QUALITY_GATES,
     ),
     BCB_USD_BRL: SourceConfig(
         BCB_USD_BRL,
@@ -69,6 +201,7 @@ SOURCES = {
         SILVER_USD_BRL,
         "bcb.sql",
         {},
+        BCB_QUALITY_GATES,
     ),
 }
 
@@ -225,3 +358,13 @@ def ingestion_pipeline(source: str, window: dict[str, str]):
     contract_validated = validate_contract(source, written_windows)
     interval = load_silver(source, written_windows, window)
     contract_validated >> interval
+    for gate in config.quality_gates:
+        check = SQLCheckOperator(
+            task_id=gate.task_id,
+            conn_id=REALRETURN_DB_CONNECTION_ID,
+            sql=gate.sql,
+            retries=0,
+            params={"source": source, "quality_rule": gate.rule},
+            **CALLBACKS,
+        )
+        interval >> check

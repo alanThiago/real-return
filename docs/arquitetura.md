@@ -177,7 +177,7 @@ Cada público vê o que precisa:
 | Quem cuida dos dados | Os dados estão em dia, completos e corretos? | Página "Saúde dos dados" do painel |
 | Investidor | Posso confiar no que estou vendo? | Selo de atualidade no painel |
 
-Ver [ADR 0012](adr/0012-observabilidade-de-dados.md).
+Ver [ADR 0012](adr/0012-observabilidade-de-dados.md) e, para as regras de atualidade e o calendário de feriados, o [ADR 0028](adr/0028-painel-atualidade-e-calendario.md).
 
 ---
 

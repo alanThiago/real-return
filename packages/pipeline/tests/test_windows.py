@@ -25,6 +25,14 @@ def test_usd_window_crosses_weekend_and_converts_timezone():
     }
 
 
+def test_usd_window_crosses_holiday():
+    window = usd_brl_window(datetime(2025, 4, 22, 22, tzinfo=timezone.utc))
+    assert window == {
+        "start": "2025-04-14T03:00:00+00:00",
+        "end": "2025-04-23T03:00:00+00:00",
+    }
+
+
 def test_historical_window_rounds_run_after_down_to_hour():
     window = historical_window(
         datetime(2025, 12, 8, 22, 47, 12, tzinfo=timezone.utc), 90

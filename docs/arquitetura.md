@@ -2,7 +2,7 @@
 
 O Real Return é um pipeline de dados orquestrado pelo **Apache Airflow 3.4** que busca o preço do bitcoin na Binance e a cotação do dólar no Banco Central, organiza os dados em três camadas (**Bronze → Silver → Gold**) num PostgreSQL e entrega ao investidor, num painel em **Streamlit**, o BTC em reais, a decomposição do retorno entre BTC e câmbio, indicadores técnicos e alertas.
 
-Tudo sobe com um único `docker compose up`, sem cadastro, chave de API ou clique manual.
+Tudo sobe com `cp .env.example .env` e `docker compose up`, sem cadastro, chave de API ou clique manual. A configuração vem toda de variáveis de ambiente ([ADR 0021](adr/0021-configuracao-variaveis-de-ambiente.md)).
 
 > O problema de negócio está descrito no [Documento de Visão](visao.md). As decisões estão registradas nos [ADRs](adr/README.md), e as tabelas, no [Modelo de dados](modelo-de-dados.md).
 

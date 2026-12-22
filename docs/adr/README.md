@@ -25,5 +25,6 @@ Um ADR aceito não é editado; se a decisão mudar, um novo ADR o substitui.
 | [0018](0018-estrutura-repositorio-uv-workspace.md) | Estrutura do repositório com uv workspace | Aceito (regra de nomes de arquivo substituída pelo 0020) |
 | [0019](0019-granularidade-gold.md) | Granularidade da Gold e regras do modelo de dados | Aceito |
 | [0020](0020-nomes-arquivos-documentacao.md) | Nomes dos arquivos de documentação em português | Aceito |
+| [0021](0021-configuracao-variaveis-de-ambiente.md) | Configuração por variáveis de ambiente com pydantic-settings | Aceito |
 
 Convenção: código e nomes de arquivos de código são em inglês. A documentação em `docs/`, inclusive o nome dos arquivos, é em português ([ADR 0020](0020-nomes-arquivos-documentacao.md)).

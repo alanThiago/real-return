@@ -8,7 +8,7 @@ Como ler as colunas:
 - **Onde está:** o documento que explica a decisão e o lugar do repositório onde ela está implementada.
 - **Como verificar:** o que fazer, depois de subir o projeto, para ver o requisito funcionando.
 
-Todas as verificações partem do projeto rodando com `docker compose up -d`. A interface do Airflow fica em `http://localhost:8080`, e o painel, em `http://localhost:8501`.
+Todas as verificações partem do projeto rodando com `cp .env.example .env` e `docker compose up -d`. A interface do Airflow fica em `http://localhost:8080`, e o painel, em `http://localhost:8501`.
 
 ---
 
@@ -18,7 +18,7 @@ Todas as verificações partem do projeto rodando com `docker compose up -d`. A 
 | --- | --- | --- | --- |
 | Usar pelo menos um orquestrador da disciplina (Airflow ou Prefect) | Apache Airflow 3.4.1 orquestra todo o pipeline, com quatro DAGs | [ADR 0001](adr/0001-orquestrador-airflow.md); `packages/pipeline/dags/` | Abrir a interface do Airflow e ver as DAGs `btc_ingestion`, `usd_brl_ingestion`, `historical_load` e `gold` |
 | MLflow só com orquestrador | Não se aplica: o projeto não usa MLflow | — | — |
-| Pipeline dockerizado, funcionando com comandos Docker | A stack inteira sobe com `docker compose up`, sem cadastro, chave de API ou passo manual: as fontes são públicas, e o `airflow-init` cria banco, tabelas, usuário, pool e conexões | [ADR 0002](adr/0002-localexecutor-postgres-unico.md), [ADR 0018](adr/0018-estrutura-repositorio-uv-workspace.md), [Arquitetura, seção 6](arquitetura.md#6-implantação); `docker-compose.yml`, `docker/` | Em um clone limpo, rodar `docker compose up -d` e `docker compose ps`: todos os serviços ficam `healthy` |
+| Pipeline dockerizado, funcionando com comandos Docker | A stack inteira sobe com `cp .env.example .env` e `docker compose up`, sem cadastro, chave de API ou valor a preencher: as fontes são públicas, o `.env.example` traz valores que funcionam, e o `airflow-init` cria banco, tabelas, usuário, pool e conexões | [ADR 0002](adr/0002-localexecutor-postgres-unico.md), [ADR 0018](adr/0018-estrutura-repositorio-uv-workspace.md), [ADR 0021](adr/0021-configuracao-variaveis-de-ambiente.md), [Arquitetura, seção 6](arquitetura.md#6-implantação); `docker-compose.yml`, `docker/` | Em um clone limpo, rodar `cp .env.example .env`, `docker compose up -d` e `docker compose ps`: todos os serviços ficam `healthy` |
 
 ## 2. Requisitos mínimos do pipeline
 
@@ -84,6 +84,6 @@ O projeto combina dois temas sugeridos: **4.5 Pipeline Financeiro** e **4.2 Arqu
 | Idempotência real | Upsert por chave natural em todas as camadas, demonstrado com reexecução no vídeo |
 | Resiliência testada | Falha simulada por variável de ambiente, com retry, fallback e registro na auditoria visíveis no painel |
 | Documentação clara | README como porta de entrada, Documento de Arquitetura com C4 e um ADR por decisão |
-| Rodar com `docker compose up` e entender a arquitetura em 5 minutos | Subida sem passos manuais; o README resume problema, arquitetura e execução |
+| Rodar com `docker compose up` e entender a arquitetura em 5 minutos | Subida com uma cópia do `.env.example` e um `docker compose up`, sem nada a preencher; o README resume problema, arquitetura e execução |
 | Mostrar o pipeline rodando no pitch | A demonstração ocupa a maior parte do vídeo |
 | Documentar as decisões, não só as ferramentas | Cada ADR registra o contexto, a decisão, as alternativas descartadas e as consequências |

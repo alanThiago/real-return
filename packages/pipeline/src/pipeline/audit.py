@@ -1,6 +1,7 @@
-import logging
 from datetime import datetime, timezone
+import logging
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from airflow.providers.postgres.hooks.postgres import PostgresHook
 
@@ -18,17 +19,29 @@ def _record(context: dict[str, Any], status: str) -> None:
         ) or {}
         task_params = context["task"].params
         if task_params.get("quality_rule"):
-            group_id = context["task"].task_group.group_id
-            loaded = task_instance.xcom_pull(
-                task_ids=f"{group_id}.load_silver"
-            ) or {}
-            metrics = {
-                "source": task_params.get("source"),
-                "window_start": loaded.get("start"),
-                "window_end": loaded.get("end"),
-                "origin": loaded.get("origin"),
-                **metrics,
-            }
+            plan_task_id = task_params.get("quality_plan_task_id")
+            if plan_task_id:
+                plan = task_instance.xcom_pull(task_ids=plan_task_id) or {}
+                recompute_from = plan.get("recompute_from")
+                window_start = None
+                if recompute_from:
+                    local_start = datetime.fromisoformat(
+                        recompute_from
+                    ).replace(tzinfo=ZoneInfo("America/Sao_Paulo"))
+                    window_start = local_start.astimezone(timezone.utc)
+                metrics = {"window_start": window_start, **metrics}
+            else:
+                group_id = context["task"].task_group.group_id
+                loaded = task_instance.xcom_pull(
+                    task_ids=f"{group_id}.load_silver"
+                ) or {}
+                metrics = {
+                    "source": task_params.get("source"),
+                    "window_start": loaded.get("start"),
+                    "window_end": loaded.get("end"),
+                    "origin": loaded.get("origin"),
+                    **metrics,
+                }
         exception = context.get("exception")
         error_message = str(exception) if exception else None
         if exception and task_params.get("quality_rule"):

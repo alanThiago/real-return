@@ -22,6 +22,10 @@ x-pipeline-environment: &pipeline-environment
   REALRETURN_DB_NAME: ${REALRETURN_DB_NAME:?Variável REALRETURN_DB_NAME ausente. Copie .env.example para .env}
   PIPELINE_DB_USER: ${PIPELINE_DB_USER:?Variável PIPELINE_DB_USER ausente. Copie .env.example para .env}
   PIPELINE_DB_PASSWORD: ${PIPELINE_DB_PASSWORD:?Variável PIPELINE_DB_PASSWORD ausente. Copie .env.example para .env}
+  DASHBOARD_DB_USER: ${DASHBOARD_DB_USER:?Variável DASHBOARD_DB_USER ausente. Copie .env.example para .env}
+  BINANCE_BASE_URL: ${BINANCE_BASE_URL:?Variável BINANCE_BASE_URL ausente. Copie .env.example para .env}
+  BCB_SGS_BASE_URL: ${BCB_SGS_BASE_URL:?Variável BCB_SGS_BASE_URL ausente. Copie .env.example para .env}
+  HTTP_TIMEOUT_SECONDS: ${HTTP_TIMEOUT_SECONDS:?Variável HTTP_TIMEOUT_SECONDS ausente. Copie .env.example para .env}
   BTC_INGESTION_SCHEDULE: ${BTC_INGESTION_SCHEDULE:?Variável BTC_INGESTION_SCHEDULE ausente. Copie .env.example para .env}
   USD_BRL_INGESTION_SCHEDULE: ${USD_BRL_INGESTION_SCHEDULE:?Variável USD_BRL_INGESTION_SCHEDULE ausente. Copie .env.example para .env}
   HISTORICAL_LOAD_DAYS: ${HISTORICAL_LOAD_DAYS:?Variável HISTORICAL_LOAD_DAYS ausente. Copie .env.example para .env}
@@ -62,7 +66,7 @@ services:
     <<: *airflow-build
     user: ${AIRFLOW_UID:?Variável AIRFLOW_UID ausente. Copie .env.example para .env}:0
     environment:
-      <<: *airflow-environment
+      <<: [*airflow-environment, *pipeline-environment]
       AIRFLOW_ADMIN_USERNAME: ${AIRFLOW_ADMIN_USERNAME:?Variável AIRFLOW_ADMIN_USERNAME ausente. Copie .env.example para .env}
       AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:?Variável AIRFLOW_ADMIN_PASSWORD ausente. Copie .env.example para .env}
       EXTERNAL_APIS_POOL_SLOTS: ${EXTERNAL_APIS_POOL_SLOTS:?Variável EXTERNAL_APIS_POOL_SLOTS ausente. Copie .env.example para .env}

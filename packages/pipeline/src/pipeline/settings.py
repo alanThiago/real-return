@@ -12,9 +12,13 @@ class PipelineSettings(BaseSettings):
     realreturn_db_name: str
     pipeline_db_user: str
     pipeline_db_password: SecretStr
+    dashboard_db_user: str
+    binance_base_url: str
+    bcb_sgs_base_url: str
+    http_timeout_seconds: float = Field(gt=0)
     btc_ingestion_schedule: str
     usd_brl_ingestion_schedule: str
-    historical_load_days: int = Field(gt=0)
+    historical_load_days: int = Field(gt=0, le=3650)
 
 
 @lru_cache

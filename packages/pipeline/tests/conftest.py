@@ -14,6 +14,11 @@ ENVIRONMENT = {
     "BINANCE_BASE_URL": "https://example.invalid",
     "BCB_SGS_BASE_URL": "https://example.invalid",
     "HTTP_TIMEOUT_SECONDS": "30",
+    "INGESTION_RETRIES": "3",
+    "INGESTION_RETRY_DELAY_SECONDS": "10",
+    "INGESTION_MAX_RETRY_DELAY_SECONDS": "300",
+    "SIMULATE_FAILURE": "",
+    "SIMULATE_FAILURE_ATTEMPTS": "0",
 }
 
 for name, value in ENVIRONMENT.items():

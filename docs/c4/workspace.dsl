@@ -33,7 +33,7 @@ workspace "Real Return" "Arquitetura do Real Return: quanto do retorno do bitcoi
                     gold = component "gold" "Disparada por silver.candles OU silver.usd_brl. Recalcula a Gold a partir do dia mais antigo alterado." "Airflow DAG" "DAG"
                 }
 
-                group "Módulos compartilhados (src/)" {
+                group "Pacote pipeline" {
                     ingestionPipeline = component "ingestion_pipeline" "Fábrica de tarefas reutilizável: extrair, gravar a Bronze, carregar a Silver (com contrato) e rodar os portões, para uma janela qualquer." "Python, TaskGroup"
                     binanceClient = component "binance_client" "Busca velas da janela em blocos de até 1.000. Na última tentativa, usa o retrato de amostra." "Python, requests"
                     bcbClient = component "bcb_client" "Busca a série 1 com dataInicial e dataFinal. Na última tentativa, usa o retrato de amostra." "Python, requests"
@@ -55,10 +55,10 @@ workspace "Real Return" "Arquitetura do Real Return: quanto do retorno do bitcoi
             group "Banco do projeto (realreturn)" {
                 bronzeDb = container "Bronze" "bronze.api_responses: resposta das APIs como chegou (jsonb), com source, window_start, origin e run_id." "PostgreSQL, schema bronze" "Database,Bronze"
                 silverDb = container "Silver" "silver.candles e silver.usd_brl: dados tipados, só velas fechadas, reference_date e updated_at." "PostgreSQL, schema silver" "Database,Silver"
-                goldDb = container "Gold" "BTC em reais, decomposição do retorno, indicadores e gold.alerts." "PostgreSQL, schema gold" "Database,Gold"
+                goldDb = container "Gold" "gold.hourly_metrics (por vela), gold.daily_returns (por dia) e gold.alerts." "PostgreSQL, schema gold" "Database,Gold"
                 auditDb = container "Auditoria e controle" "audit.pipeline_runs (volume, falhas, fallback) e control.gold_watermark." "PostgreSQL, schemas audit e control" "Database"
             }
-            sample = container "Retrato de amostra" "Respostas reais das duas APIs, guardadas no repositório para o fallback." "Arquivos em data/sample/" "Files"
+            sample = container "Retrato de amostra" "Respostas reais das duas APIs, guardadas no repositório para o fallback." "Package data em pipeline/samples/" "Files"
         }
 
         # ---------------------------------------------------------------
@@ -123,7 +123,7 @@ workspace "Real Return" "Arquitetura do Real Return: quanto do retorno do bitcoi
         realReturn.scheduler.silverLoader -> realReturn.bronzeDb "Lê a resposta bruta da janela" "SQL"
         realReturn.scheduler.silverLoader -> realReturn.silverDb "Upsert em silver.candles ou silver.usd_brl" "SQL"
         realReturn.scheduler.goldBuilder -> realReturn.silverDb "Lê as linhas alteradas desde a marca d'água" "SQL"
-        realReturn.scheduler.goldBuilder -> realReturn.goldDb "Upsert dos dias recalculados" "SQL"
+        realReturn.scheduler.goldBuilder -> realReturn.goldDb "Upsert de velas, dias e alertas" "SQL"
         realReturn.scheduler.goldBuilder -> realReturn.auditDb "Lê e avança control.gold_watermark" "SQL"
         realReturn.scheduler.qualityChecks -> realReturn.silverDb "Valida a Silver" "SQL"
         realReturn.scheduler.qualityChecks -> realReturn.goldDb "Valida a Gold" "SQL"

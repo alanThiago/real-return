@@ -23,6 +23,7 @@ Um ADR aceito não é editado; se a decisão mudar, um novo ADR o substitui.
 | [0016](0016-bronze-without-object-storage.md) | Bronze no Postgres, sem object storage | Aceito |
 | [0017](0017-ingestion-factory.md) | Fábrica de ingestão reutilizável | Aceito |
 | [0018](0018-repository-structure-uv-workspace.md) | Estrutura do repositório com uv workspace | Aceito |
+| [0019](0019-gold-model-granularity.md) | Granularidade da Gold e regras do modelo de dados | Aceito |
 
 Convenção: todo nome em código e todo nome de arquivo são em inglês.
 O conteúdo da documentação é em português.

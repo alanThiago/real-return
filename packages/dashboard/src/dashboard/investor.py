@@ -121,7 +121,10 @@ def render(hours: pd.DataFrame, days: pd.DataFrame, alerts: pd.DataFrame) -> Non
         table = alerts.copy()
         table["Data e hora"] = table["reference_time"].map(format_datetime)
         table["Tipo"] = table["alert_type"].map(ALERT_NAMES).fillna(table["alert_type"])
-        st.dataframe(table[["Data e hora", "Tipo", "message"]].rename(columns={"message": "Mensagem"}), hide_index=True)
+        st.table(
+            table[["Data e hora", "Tipo", "message"]].rename(columns={"message": "Mensagem"}),
+            hide_index=True,
+        )
 
     st.caption("Informação educativa. Não é recomendação de investimento.")
     st.caption("USDT considerado equivalente ao dólar.")

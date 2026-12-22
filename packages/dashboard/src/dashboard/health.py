@@ -15,7 +15,7 @@ def render(runs: pd.DataFrame) -> None:
     else:
         table = latest.copy()
         table["finished_at"] = table["finished_at"].map(format_datetime)
-        st.dataframe(table, hide_index=True)
+        st.table(table, hide_index=True)
 
     st.subheader("Volume por dia e fonte — últimos 7 dias")
     volume = daily_source_volume(runs)
@@ -37,7 +37,6 @@ def render(runs: pd.DataFrame) -> None:
     if problems.empty:
         st.success("Nenhum problema registrado nos últimos 7 dias.")
     else:
-        st.dataframe(
-            problems[["finished_at", "dag_id", "task_id", "status", "origin", "error_message"]],
-            hide_index=True,
-        )
+        table = problems[["finished_at", "dag_id", "task_id", "status", "origin", "error_message"]].copy()
+        table["finished_at"] = table["finished_at"].map(format_datetime)
+        st.table(table, hide_index=True)

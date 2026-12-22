@@ -88,12 +88,16 @@ def test_investor_page_renders_with_data():
     app = run_app()
     assert not app.exception
     assert "Real Return — Investidor" in [title.value for title in app.title]
+    assert len(app.table) == 1
+    assert app.table[0].proto.hide_index
+    assert not app.dataframe
 
 
 def test_investor_page_renders_loading_state_without_data():
     app = run_app(empty=True)
     assert not app.exception
     assert any("histórico está sendo carregado" in info.value for info in app.info)
+    assert not app.table
 
 
 def test_sample_warning_is_visible():
@@ -103,6 +107,9 @@ def test_sample_warning_is_visible():
 
 
 def test_data_health_page_renders():
-    app = run_app(page="Saúde dos dados")
+    app = run_app(sample=True, page="Saúde dos dados")
     assert not app.exception
     assert "Saúde dos dados" in [title.value for title in app.title]
+    assert len(app.table) == 2
+    assert all(table.proto.hide_index for table in app.table)
+    assert not app.dataframe

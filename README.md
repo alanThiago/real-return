@@ -4,7 +4,7 @@ Pipeline de dados que mostra ao investidor brasileiro **quanto o bitcoin vale em
 
 Projeto final da disciplina **Orquestração de Workflows** (PUC Minas). Orquestrado com **Apache Airflow 3.4.1**, todo em Docker. Combina dois temas sugeridos no enunciado: **Pipeline Financeiro** (4.5) e **Arquitetura Medalhão** (4.2).
 
-> **Vídeo de apresentação** (YouTube, não listado; abre direto pelo link, sem login): _link a incluir_
+> **Vídeo de apresentação:** [assistir no Google Drive](https://drive.google.com/file/d/1RqO3ctF9s_bvgqZaJvBGH3im-xWTzayJ/view?usp=sharing). O link abre direto no navegador, sem login; se o Drive pedir para baixar, use o botão de download no canto superior direito.
 
 ---
 
@@ -128,6 +128,8 @@ Quatro DAGs, todas com a tag `real-return`:
 | `gold` | Sempre que a Silver do bitcoin **ou** a do dólar muda | Recalcula o BTC em reais, a decomposição, os indicadores e os alertas |
 
 A `gold` não tem horário: ela é disparada pelos **Assets** das tabelas Silver. A tela de Assets do Airflow mostra essa ligação.
+
+Na tela inicial do Airflow (Dashboard), o item **Triggerer** aparece em vermelho em **Health**. Isso é esperado: o projeto não sobe o Triggerer, porque ele só serve para tarefas adiáveis e sensores, que este pipeline não usa ([ADR 0002](docs/adr/0002-localexecutor-postgres-unico.md)).
 
 Abrindo o grafo de uma DAG de ingestão, todas as fontes mostram a mesma sequência, vinda de uma única fábrica ([ADR 0017](docs/adr/0017-fabrica-de-ingestao.md)):
 
